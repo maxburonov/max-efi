@@ -1,0 +1,31 @@
+[package]
+name = "maxefi-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Max EFI core: hardware scan, rules engine, OpenCore EFI builder"
+
+[lib]
+name = "maxefi"
+path = "src/lib.rs"
+
+[[bin]]
+name = "maxefi"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+plist = "1"
+anyhow = "1"
+thiserror = "2"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+walkdir = "2"
+glob = "0.3"
+chrono = "0.4"
+clap = { version = "4", features = ["derive"] }

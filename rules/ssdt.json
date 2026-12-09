@@ -1,0 +1,24 @@
+{
+  "_comment": "Prebuilt SSDTs from Dortania (OpenCorePkg/Getting-Started-With-ACPI). Downloaded as compiled .aml. SSDT-PM for Sandy/Ivy must be generated per-CPU (ssdtPRGen) — Max EFI falls back to SSDT-PLUG + XCPM disabled.",
+  "base_url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/master/extra-files/compiled/",
+  "ssdts": {
+    "SSDT-PLUG":      { "file": "SSDT-PLUG-DRTNIA.aml", "desc": "CPU power management (XCPM) — Haswell+", "cpu": ["haswell", "broadwell", "skylake", "kabylake", "coffeelake", "cometlake", "haswell-e"] },
+    "SSDT-PLUG-ALT":  { "file": "SSDT-PLUG-ALT.aml", "desc": "CPU PM — Comet Lake va undan yuqori (CPU obyektlari yoʻq boʻlsa)", "cpu": ["cometlake"] },
+    "SSDT-PM":        { "file": null, "desc": "Sandy/Ivy CPU PM — ssdtPRGen bilan yaratiladi. Yoʻq boʻlsa SSDT-PLUG oʻrniga Kernel>Quirks>AppleCpuPmCfgLock", "cpu": ["sandy", "ivy"], "generate": true },
+    "SSDT-EC-USBX":   { "file": "SSDT-EC-USBX-DESKTOP.aml", "laptop_file": "SSDT-EC-USBX-LAPTOP.aml", "desc": "Fake Embedded Controller + USB power", "cpu": ["*"] },
+    "SSDT-EC":        { "file": "SSDT-EC-DESKTOP.aml", "laptop_file": "SSDT-EC-LAPTOP.aml", "desc": "Fake EC (USBX siz — Sandy/Ivy)", "cpu": ["sandy", "ivy"] },
+    "SSDT-AWAC":      { "file": "SSDT-AWAC.aml", "desc": "AWAC → RTC soat (300-seriya+)", "cpu": ["coffeelake", "cometlake"], "chipset_min": 300 },
+    "SSDT-RTC0":      { "file": "SSDT-RTC0.aml", "desc": "RTC yoʻq boʻlsa (AWAC oʻrniga)", "cpu": ["coffeelake", "cometlake"], "optional": true },
+    "SSDT-PMC":       { "file": "SSDT-PMC.aml", "desc": "NVRAM uchun PMC (300-seriya)", "cpu": ["coffeelake"], "chipset": ["Z370", "Z390", "B360", "B365", "H310", "H370", "Q370"] },
+    "SSDT-RHUB":      { "file": "SSDT-RHUB.aml", "desc": "USB RHUB reset (400-seriya)", "cpu": ["cometlake"], "chipset": ["Z490", "B460", "H410", "H470", "W480"] },
+    "SSDT-UNC":       { "file": "SSDT-UNC.aml", "desc": "X99 uncore", "cpu": ["haswell-e"] },
+    "SSDT-CPUR":      { "file": "SSDT-CPUR.aml", "desc": "AMD B550/A520 CPU rename", "cpu": ["unsupported-amd"], "chipset": ["B550", "A520"] },
+    "SSDT-PNLF":      { "file": "SSDT-PNLF.aml", "desc": "Laptop ekran yorqinligi", "cpu": ["*"], "laptop_only": true, "cpu_ok": ["sandy", "ivy", "haswell", "broadwell", "skylake", "kabylake", "coffeelake", "cometlake"] },
+    "SSDT-XOSI":      { "file": "SSDT-XOSI.aml", "desc": "Laptop: _OSI → Windows (I2C/touchpad)", "cpu": ["*"], "laptop_only": true, "optional": true },
+    "SSDT-GPIO":      { "file": "SSDT-GPIO.aml", "desc": "Laptop I2C touchpad GPIO", "cpu": ["*"], "laptop_only": true, "optional": true },
+    "SSDT-USB-Reset": { "file": "SSDT-USB-Reset.aml", "desc": "USB kontrollerlarni qayta nomlash (XHC1→XHCI)", "cpu": ["*"], "optional": true }
+  },
+  "patches": {
+    "XOSI": { "find": "5F4F5349", "replace": "584F5349", "comment": "_OSI to XOSI", "with": "SSDT-XOSI", "laptop_only": true }
+  }
+}

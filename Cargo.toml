@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["core", "src-tauri"]
+default-members = ["core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Max Buronov"]
+license = "MIT"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

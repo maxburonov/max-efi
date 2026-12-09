@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+src-tauri/icons/*.icns
+src-tauri/icons/*.ico
+src-tauri/icons/[0-9]*
+src-tauri/icons/Square*
+src-tauri/icons/StoreLogo.png
+src-tauri/icons/icon.icns
+.DS_Store
+*.part
