@@ -1,0 +1,19 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Max EFI",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1200,
+        "minHeight": 760,
+        "theme": "Dark",
+        "dragDropEnabled": false,
+        "label": "main",
+        "backgroundColor": "#17171a",
+        "decorations": false,
+        "shadow": true
+      }
+    ]
+  }
+}

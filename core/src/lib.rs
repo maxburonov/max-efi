@@ -7,6 +7,9 @@
 
 pub mod profile;
 pub mod scan;
+pub mod winscan;
+pub mod recovery;
+pub mod usb;
 pub mod rules;
 pub mod plan;
 pub mod fetch;
@@ -55,4 +58,16 @@ pub fn cache_dir() -> std::path::PathBuf {
         return p.into();
     }
     dirs::cache_dir().unwrap_or_else(|| ".".into()).join("MaxEFI")
+}
+
+/// `Command` that never flashes a console window on Windows (GUI app).
+pub fn quiet_cmd<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    c
 }

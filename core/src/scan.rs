@@ -1,5 +1,5 @@
-//! Hardware scanner. Linux (Live USB) is the primary target; macOS works on an
-//! already-running hackintosh (post-install). No root needed on Linux — reads /sys.
+//! Hardware scanner: Windows (main target, see winscan.rs), Linux (/sys) and
+//! macOS (ioreg, for an already-running hackintosh).
 
 use crate::profile::*;
 use anyhow::Result;
@@ -8,12 +8,15 @@ use std::path::Path;
 use std::process::Command;
 
 pub fn scan() -> Result<HardwareProfile> {
+    #[allow(unused_mut)]
     let mut p = if cfg!(target_os = "linux") {
         scan_linux()?
     } else if cfg!(target_os = "macos") {
         scan_macos()?
+    } else if cfg!(windows) {
+        crate::winscan::scan()?
     } else {
-        anyhow::bail!("Bu platformada skaner yoʻq (Linux Live USB yoki macOS kerak)");
+        anyhow::bail!("Bu platformada skaner yoʻq");
     };
     p.schema = 1;
     p.generated_at = chrono::Utc::now().to_rfc3339();

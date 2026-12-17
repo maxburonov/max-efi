@@ -1,57 +1,52 @@
 //! Tauri GUI layer over maxefi-core.
 
-use maxefi::{build::{build_efi, BuildOptions}, plan::{make_plan, Plan}, rules::Rules, scan, HardwareProfile};
+use maxefi::{build::{build_efi, BuildOptions}, plan::{make_plan, Plan}, recovery, rules::Rules, scan, usb, HardwareProfile};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 #[derive(Default)]
 struct AppState {
     profile: Mutex<Option<HardwareProfile>>,
     plan: Mutex<Option<Plan>>,
+    /// Output folder of the last successful build (contains EFI/)
+    built: Mutex<Option<PathBuf>>,
+    cancel: Arc<AtomicBool>,
 }
 
 fn rules(app: &AppHandle) -> Result<Rules, String> {
-    // bundled resources/rules first, then dev tree
     let mut cands: Vec<PathBuf> = vec![];
     if let Ok(r) = app.path().resource_dir() { cands.push(r.join("rules")); }
     cands.push(maxefi::rules_dir());
     for c in cands { if c.join("cpu.json").exists() { return Rules::load(&c).map_err(|e| e.to_string()); } }
-    Err("rules/ papkasi topilmadi".into())
+    Err("rules papkasi topilmadi".into())
 }
 
 #[derive(Serialize)]
 struct ScanResult { profile: HardwareProfile, plan: Plan }
 
-#[tauri::command]
-fn scan_this_machine(app: AppHandle, st: State<AppState>) -> Result<ScanResult, String> {
-    let hw = scan::scan().map_err(|e| e.to_string())?;
-    let r = rules(&app)?;
+fn set_profile(app: &AppHandle, st: &AppState, hw: HardwareProfile) -> Result<ScanResult, String> {
+    let r = rules(app)?;
     let plan = make_plan(&hw, &r, None).map_err(|e| e.to_string())?;
     *st.profile.lock().unwrap() = Some(hw.clone());
     *st.plan.lock().unwrap() = Some(plan.clone());
+    *st.built.lock().unwrap() = None;
     Ok(ScanResult { profile: hw, plan })
+}
+
+#[tauri::command]
+async fn scan_this_machine(app: AppHandle, st: State<'_, AppState>) -> Result<ScanResult, String> {
+    let hw = tauri::async_runtime::spawn_blocking(scan::scan).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    set_profile(&app, &st, hw)
 }
 
 #[tauri::command]
 fn load_profile(app: AppHandle, st: State<AppState>, path: String) -> Result<ScanResult, String> {
     let hw = HardwareProfile::load(&PathBuf::from(&path)).map_err(|e| e.to_string())?;
-    let r = rules(&app)?;
-    let plan = make_plan(&hw, &r, None).map_err(|e| e.to_string())?;
-    *st.profile.lock().unwrap() = Some(hw.clone());
-    *st.plan.lock().unwrap() = Some(plan.clone());
-    Ok(ScanResult { profile: hw, plan })
-}
-
-#[tauri::command]
-fn load_profile_json(app: AppHandle, st: State<AppState>, json: String) -> Result<ScanResult, String> {
-    let hw: HardwareProfile = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let r = rules(&app)?;
-    let plan = make_plan(&hw, &r, None).map_err(|e| e.to_string())?;
-    *st.profile.lock().unwrap() = Some(hw.clone());
-    *st.plan.lock().unwrap() = Some(plan.clone());
-    Ok(ScanResult { profile: hw, plan })
+    set_profile(&app, &st, hw)
 }
 
 #[tauri::command]
@@ -60,12 +55,14 @@ fn set_macos(app: AppHandle, st: State<AppState>, version: String) -> Result<Pla
     let r = rules(&app)?;
     let plan = make_plan(&hw, &r, Some(&version)).map_err(|e| e.to_string())?;
     *st.plan.lock().unwrap() = Some(plan.clone());
+    *st.built.lock().unwrap() = None;
     Ok(plan)
 }
 
 #[tauri::command]
 fn update_plan(st: State<AppState>, plan: Plan) -> Result<(), String> {
     *st.plan.lock().unwrap() = Some(plan);
+    *st.built.lock().unwrap() = None;
     Ok(())
 }
 
@@ -75,20 +72,102 @@ fn save_profile(st: State<AppState>, path: String) -> Result<(), String> {
     hw.save(&PathBuf::from(path)).map_err(|e| e.to_string())
 }
 
+/// Documents\Max EFI\<board> — easy to find from Explorer.
+fn out_dir(hw: &HardwareProfile, macos: &str) -> PathBuf {
+    let base = dirs::document_dir().unwrap_or_else(|| ".".into()).join("Max EFI");
+    let mut name: String = hw.board.product.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '_' }).collect();
+    if name.trim().is_empty() { name = "PC".into(); }
+    base.join(format!("{} - macOS {}", name.trim(), macos))
+}
+
 #[derive(Serialize, Clone)]
-struct BuildDone { efi_dir: String, report: String, opencore: String, ocvalidate_ok: bool, ocvalidate: String, serial: String, model: String }
+struct BuildDone { out_dir: String, efi_dir: String, report: String, opencore: String, ocvalidate_ok: bool, ocvalidate: String, serial: String, model: String, kexts: usize, ssdts: Vec<String>, drivers: usize }
 
 #[tauri::command]
-async fn build(app: AppHandle, st: State<'_, AppState>, out_dir: String, offline: bool, release: bool, smbios: Option<String>) -> Result<BuildDone, String> {
+async fn build(app: AppHandle, st: State<'_, AppState>, release: bool, smbios: Option<String>) -> Result<BuildDone, String> {
     let hw = st.profile.lock().unwrap().clone().ok_or("avval skaner")?;
     let plan = st.plan.lock().unwrap().clone().ok_or("reja yoʻq")?;
     let r = rules(&app)?;
-    let opts = BuildOptions { out_dir: PathBuf::from(out_dir), offline, debug: !release, smbios_model: smbios };
+    let out = out_dir(&hw, &plan.macos);
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let opts = BuildOptions { out_dir: out.clone(), offline: false, debug: !release, smbios_model: smbios };
     let app2 = app.clone();
     let res = tauri::async_runtime::spawn_blocking(move || {
         build_efi(&hw, &plan, &r, &opts, |p| { let _ = app2.emit("build-progress", &p); })
     }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-    Ok(BuildDone { efi_dir: res.efi_dir.display().to_string(), report: res.report.display().to_string(), opencore: res.opencore_version, ocvalidate_ok: res.ocvalidate_ok, ocvalidate: res.ocvalidate, serial: res.smbios.serial, model: res.smbios.model })
+    *st.built.lock().unwrap() = Some(out.clone());
+    let drivers = std::fs::read_dir(res.efi_dir.join("OC/Drivers")).map(|d| d.count()).unwrap_or(0);
+    Ok(BuildDone {
+        out_dir: out.display().to_string(), efi_dir: res.efi_dir.display().to_string(), report: res.report.display().to_string(),
+        opencore: res.opencore_version, ocvalidate_ok: res.ocvalidate_ok, ocvalidate: res.ocvalidate, serial: res.smbios.serial, model: res.smbios.model,
+        kexts: res.kexts.len(), ssdts: res.ssdts, drivers,
+    })
+}
+
+#[tauri::command]
+async fn list_usb() -> Result<Vec<usb::UsbDrive>, String> {
+    tauri::async_runtime::spawn_blocking(usb::list).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, Clone)]
+struct UsbProgress { phase: String, message: String, done: u64, total: u64, speed: f64 }
+
+#[tauri::command]
+async fn write_usb(app: AppHandle, st: State<'_, AppState>, disk: u32, only_efi: bool) -> Result<String, String> {
+    let out = st.built.lock().unwrap().clone().ok_or("Avval EFI yigʻing")?;
+    let macos = st.plan.lock().unwrap().as_ref().map(|p| p.macos.clone()).ok_or("reja yoʻq")?;
+    let cancel = st.cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<String> {
+        let emit = |phase: &str, message: &str, done: u64, total: u64, speed: f64| {
+            let _ = app2.emit("usb-progress", UsbProgress { phase: phase.into(), message: message.into(), done, total, speed });
+        };
+        // Download first: the stick is erased only after Recovery is safely on disk.
+        let rec = if only_efi { None } else {
+            emit("download", "Apple serveriga ulanmoqda…", 0, 0, 0.0);
+            Some(recovery::fetch(&macos, &cancel, &mut |p| emit("download", &p.file, p.done, p.total, p.speed))?)
+        };
+        if cancel.load(Ordering::Relaxed) { anyhow::bail!("Bekor qilindi"); }
+        let bios = std::fs::read_to_string(out.join("MaxEFI-BIOS.txt")).unwrap_or_default();
+        let job = usb::WriteJob {
+            disk,
+            mode: if only_efi { usb::Mode::EfiOnly } else { usb::Mode::Full },
+            efi_dir: &out.join("EFI"),
+            recovery_dir: rec.as_deref(),
+            extra: vec![("MaxEFI-BIOS.txt".into(), bios)],
+        };
+        let root = usb::write(&job, |m| emit("write", m, 0, 0, 0.0))?;
+        emit("done", "", 0, 0, 0.0);
+        Ok(root.display().to_string())
+    }).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cancel(st: State<AppState>) { st.cancel.store(true, Ordering::Relaxed); }
+
+/// %APPDATA%\MaxEFI\Backgrounds — user images named 1015/11/12/13/14/15/26 (.jpg/.png/.webp)
+fn backgrounds_dir() -> PathBuf { dirs::data_dir().unwrap_or_else(|| ".".into()).join("MaxEFI").join("Backgrounds") }
+
+#[derive(Serialize)]
+struct Backgrounds { dir: String, images: BTreeMap<String, String> }
+
+#[tauri::command]
+fn backgrounds() -> Backgrounds {
+    use base64::Engine;
+    let dir = backgrounds_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let mut images = BTreeMap::new();
+    for key in ["1015", "11", "12", "13", "14", "15", "26"] {
+        for (ext, mime) in [("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("png", "image/png"), ("webp", "image/webp")] {
+            let p = dir.join(format!("{}.{}", key, ext));
+            if let Ok(b) = std::fs::read(&p) {
+                if b.len() < 15_000_000 { images.insert(key.to_string(), format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(b))); }
+                break;
+            }
+        }
+    }
+    Backgrounds { dir: dir.display().to_string(), images }
 }
 
 #[tauri::command]
@@ -99,7 +178,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, load_profile_json, set_macos, update_plan, save_profile, build, platform])
+        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, set_macos, update_plan, save_profile, build, list_usb, write_usb, cancel, backgrounds, platform])
         .run(tauri::generate_context!())
         .expect("Max EFI ishga tushmadi");
 }

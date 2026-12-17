@@ -1,9 +1,11 @@
-//! maxefi — command line. Used by the Live USB and for scripting.
+//! maxefi — command line (scripting / debugging).
 //!
 //!   maxefi scan  [-o profile.json]
 //!   maxefi plan  [-p profile.json] [--macos 26]
 //!   maxefi build [-p profile.json] [--macos 26] -o ./out [--offline] [--release]
 //!   maxefi all   -o ./out            (scan + plan + build)
+//!   maxefi usb                       (Windows: list USB sticks)
+//!   maxefi recovery 13 [-o dir]      (download + verify macOS Recovery)
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -30,6 +32,10 @@ enum Cmd {
     All { #[arg(short, long)] out: PathBuf, #[arg(long)] macos: Option<String>, #[arg(long)] offline: bool, #[arg(long)] release: bool },
     /// Pre-fill the download cache (for Live USB) for every kext in the rules
     Prefetch { #[arg(long)] macos: Vec<String> },
+    /// List USB sticks that may be written (Windows)
+    Usb,
+    /// Download and verify macOS Recovery (BaseSystem.dmg) from Apple
+    Recovery { macos: String, #[arg(short, long)] out: Option<PathBuf> },
 }
 
 fn load_profile(p: &Option<PathBuf>) -> Result<HardwareProfile> {
@@ -53,6 +59,22 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let rules = rules::Rules::load(&rules_dir())?;
     match cli.cmd {
+        Cmd::Usb => {
+            for d in usb::list()? { println!("disk {}  {:<28} {:>6.1} GB  {}  {}{}", d.number, d.model, d.size as f64 / 1e9, d.style, d.letters.join(" "), if d.mac_installer { "  [macOS oʻrnatgich]" } else { "" }); }
+            return Ok(());
+        }
+        Cmd::Recovery { macos, out } => {
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            let dir = recovery::fetch(&macos, &cancel, &mut |p| eprint!("\r{} {:.0}/{:.0} MB  {:.1} MB/s   ", p.file, p.done as f64 / 1e6, p.total as f64 / 1e6, p.speed / 1e6))?;
+            eprintln!();
+            if let Some(o) = out {
+                let rb = o.join("com.apple.recovery.boot");
+                std::fs::create_dir_all(&rb)?;
+                for e in std::fs::read_dir(&dir)?.flatten() { std::fs::copy(e.path(), rb.join(e.file_name()))?; }
+                println!("{}", rb.display());
+            } else { println!("{}", dir.display()); }
+            return Ok(());
+        }
         Cmd::Scan { out, json } => {
             let p = scan::scan()?;
             if let Some(o) = &out { p.save(o)?; eprintln!("saqlandi: {}", o.display()); }

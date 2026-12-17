@@ -8,25 +8,27 @@ pub struct MacOs {
     pub name: String,
     /// Darwin kernel major, used for MinKernel/MaxKernel and recovery board ids
     pub kernel: u32,
-    /// Board id used by macrecovery for this version
+    /// Board id used by macrecovery for this version (OpenCorePkg recovery_urls.txt)
     pub board_id: String,
     pub mlb: String,
+    /// "default" or "latest" (Tahoe needs "latest")
+    pub os: String,
 }
 
 pub fn all() -> Vec<MacOs> {
     vec![
-        m("10.15", "Catalina", 19, "Mac-00BE6ED71E35EB86", "00000000000000000"),
-        m("11", "Big Sur", 20, "Mac-42FD25EABCABB274", "00000000000000000"),
-        m("12", "Monterey", 21, "Mac-FFE5EF870D7BA81A", "00000000000000000"),
-        m("13", "Ventura", 22, "Mac-4B682C642B45593E", "00000000000000000"),
-        m("14", "Sonoma", 23, "Mac-937A206F2EE63C01", "00000000000000000"),
-        m("15", "Sequoia", 24, "Mac-937A206F2EE63C01", "00000000000000000"),
-        m("26", "Tahoe", 25, "Mac-937A206F2EE63C01", "00000000000000000"),
+        m("10.15", "Catalina", 19, "Mac-00BE6ED71E35EB86", "default"),
+        m("11", "Big Sur", 20, "Mac-42FD25EABCABB274", "default"),
+        m("12", "Monterey", 21, "Mac-FFE5EF870D7BA81A", "default"),
+        m("13", "Ventura", 22, "Mac-B4831CEBD52A0C4C", "default"),
+        m("14", "Sonoma", 23, "Mac-827FAC58A8FDFA22", "default"),
+        m("15", "Sequoia", 24, "Mac-7BA5B2D9E42DDD94", "default"),
+        m("26", "Tahoe", 25, "Mac-CFF7D910A743CAAF", "latest"),
     ]
 }
 
-fn m(v: &str, n: &str, k: u32, b: &str, mlb: &str) -> MacOs {
-    MacOs { version: v.into(), name: n.into(), kernel: k, board_id: b.into(), mlb: mlb.into() }
+fn m(v: &str, n: &str, k: u32, b: &str, os: &str) -> MacOs {
+    MacOs { version: v.into(), name: n.into(), kernel: k, board_id: b.into(), mlb: "00000000000000000".into(), os: os.into() }
 }
 
 pub fn by_version(v: &str) -> Option<MacOs> {

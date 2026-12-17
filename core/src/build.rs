@@ -175,7 +175,7 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
         Some(b) => {
             #[cfg(unix)]
             { use std::os::unix::fs::PermissionsExt; let _ = fs::set_permissions(&b, fs::Permissions::from_mode(0o755)); }
-            match std::process::Command::new(&b).arg(oc.join("config.plist")).output() {
+            match crate::quiet_cmd(&b).arg(oc.join("config.plist")).output() {
                 Ok(o) => { let s = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)); (s, o.status.success()) }
                 Err(e) => (format!("ocvalidate ishga tushmadi: {}", e), false),
             }

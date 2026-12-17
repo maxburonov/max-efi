@@ -4,7 +4,6 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Smbios {
@@ -19,7 +18,7 @@ pub fn generate(opencore_dir: &Path, model: &str, mac: Option<&str>) -> Result<S
     let bin = macserial_path(opencore_dir).context("macserial topilmadi (OpenCore Utilities)")?;
     #[cfg(unix)]
     { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)); }
-    let out = Command::new(&bin).args(["--model", model, "--num", "1"]).output().context("macserial ishga tushmadi")?;
+    let out = crate::quiet_cmd(&bin).args(["--model", model, "--num", "1"]).output().context("macserial ishga tushmadi")?;
     let s = String::from_utf8_lossy(&out.stdout);
     // "C02XXXXXXXXX | C02XXXXXXXXXXXXXX"
     let line = s.lines().find(|l| l.contains('|')).context("macserial natija bermadi")?;
