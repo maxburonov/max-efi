@@ -14,11 +14,11 @@ straight to disk, no Setup wizard) and macOS via a per-PC OpenCore EFI (Max EFI 
 | `.github/workflows/live.yml` | CI: builds CLI, .deb, GRUB loader, live squashfs → artifact `maxboot-live` |
 
 ## SSD layout
-EFI (grub menu + OpenCore) · MAXBOOT 3 GB FAT32 (Linux live) · Install macOS × N (JHFS+, createinstallmedia) · DATA exFAT (`ISO/`, `Drivers/`, `Images/`, `MaxBoot/cache`)
+EFI (grub menu + OpenCore) · MAXBOOT 3 GB FAT32 (Linux live) · Install macOS × N (JHFS+, createinstallmedia) · MAXDATA exFAT (`ISO/`, `Drivers/`, `Images/`, `MaxBoot/cache`)
 
 ## Flow
 1. GitHub Actions → download `maxboot-live` artifact
-2. Mac: `./ssd/prepare-ssd.sh /dev/diskN ~/Downloads/maxboot-live 2`, drop ISOs into `DATA/ISO`, run `createinstallmedia` onto the Install volumes
+2. Mac: `./ssd/prepare-ssd.sh /dev/diskN ~/Downloads/maxboot-live 2`, drop ISOs into `MAXDATA/ISO`, run `createinstallmedia` onto the Install volumes
 3. Boot PC from SSD → **Max Boot** → table → Install Windows / Build EFI → reboot → grub menu shows macOS installer via OpenCore
 
 ## Windows install pipeline (Linux, root)

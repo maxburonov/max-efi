@@ -23,7 +23,7 @@ interface WinEdition { index: number; name: string; description: string; arch: s
 interface WinIso { path: string; file_name: string; size_gb: number; family: string; family_name: string; editions: WinEdition[]; has_boot_wim: boolean }
 interface Overview { title: string; subtitle: string; facts: [string, string][]; rows: OsRow[]; warnings: string[]; cpu_gen: string; isos: WinIso[] }
 interface BlockDev { path: string; model: string; size_gb: number; removable: boolean; has_windows: boolean; has_esp: boolean; is_live_media: boolean }
-const ISO_DIR = "/media/DATA/ISO"; const DRV_DIR = "/media/DATA/Drivers";
+const ISO_DIR = "/media/MAXDATA/ISO"; const DRV_DIR = "/media/MAXDATA/Drivers";
 
 // ---------- state
 type Screen = "home" | "scan" | "config" | "build" | "bios" | "overview" | "windows" | "soon";
@@ -33,7 +33,7 @@ let ov: Overview | null = null;
 let isos: WinIso[] = [];
 let bdisks: BlockDev[] = [];
 let oemKey: string | null = null;
-let win = { iso: "", edition: 0, disk: "", mode: "wipe", user: "Max", pc: "MAX-PC", locale: "ru-RU", kbd: ["0419:00000419", "0409:00000409", "0443:00010443"], bypass: true, local: true, oem: true, debloat: true, tele: true, drv: true, defer: false };
+let win = { iso: "", edition: 0, disk: "", mode: "wipe", user: "Max", pc: "MAX-PC", locale: "ru-RU", kbd: ["0419:00000419", "0409:00000409", "0443:00010443"], local: true, oem: true, debloat: true, tele: true, drv: true, defer: false };
 let winLog: string[] = []; let winPct = 0; let winBusy = false; let winDone = false;
 let profile: Profile | null = null;
 let plan: Plan | null = null;
@@ -260,7 +260,7 @@ function windowsScreen(): string {
       </div>
       <div>
         <div class="card"><h3>${t("win_opts")}</h3>
-          ${chk("bypass", t("opt_bypass"), "Win 11")}${chk("local", t("opt_local"), win.user)}${chk("oem", t("opt_oem"), oemKey ? "MSDM: " + oemKey.slice(0, 5) + "-…" : "MSDM: yoʻq")}${chk("debloat", t("opt_debloat"), "Xbox, Teams, Copilot…")}${chk("tele", t("opt_tele"))}${chk("drv", t("opt_drv"), drvNote)}${chk("defer", t("opt_defer"))}
+          ${chk("local", t("opt_local"), win.user)}${chk("oem", t("opt_oem"), oemKey ? "MSDM: " + oemKey.slice(0, 5) + "-…" : "MSDM: yoʻq")}${chk("debloat", t("opt_debloat"), "Xbox, Teams, Copilot…")}${chk("tele", t("opt_tele"))}${chk("drv", t("opt_drv"), drvNote)}${chk("defer", t("opt_defer"))}
         </div>
         <div class="card"><h3>${t("win_plan")}</h3>
           <div style="font-size:13px;color:var(--sub);line-height:1.9">1. ${win.mode === "wipe" ? "GPT: EFI 1 GB · MSR 16 MB · Windows (qolgan)" : "Boʻsh joyda yangi NTFS boʻlim, mavjud EFI"}<br>2. install.wim → indeks ${win.edition}, wimlib apply<br>3. unattend.xml + driverlar + SetupComplete.cmd<br>4. ESP: bootx64.efi + boot.wim (1 martalik WinPE: bcdboot, dism)<br>5. Qayta yuklash → 3 daqiqada ish stoli</div>
@@ -337,7 +337,7 @@ async function startWindows() {
   if (!confirm(`${t("start_install")}?\n${iso.file_name} → ${win.disk}\n${win.mode === "wipe" ? t("wipe_warn") : ""}`)) return;
   winBusy = true; winDone = false; winLog = []; winPct = 0; errorMsg = ""; render();
   try {
-    await invoke("win_install", { options: { iso: win.iso, edition_index: win.edition, target_disk: win.disk, mode: win.mode, user_name: win.user, computer_name: win.pc, locale: win.locale, keyboard_layouts: win.kbd, timezone: "West Asia Standard Time", local_account: win.local, use_oem_key: win.oem, debloat: win.debloat, minimal_telemetry: win.tele, drivers_dir: win.drv ? DRV_DIR : null, defer_updates: win.defer } });
+    await invoke("win_install", { options: { iso: win.iso, edition_index: win.edition, target_disk: win.disk, mode: win.mode, user_name: win.user, computer_name: win.pc, locale: win.locale, keyboard_layouts: win.kbd, timezone: "West Asia Standard Time", local_account: win.local, use_oem_key: win.oem, debloat: win.debloat, minimal_telemetry: win.tele, drivers_dir: win.drv ? DRV_DIR : null, defer_updates: win.defer, ui_language: (iso.editions.find(e => e.index === win.edition)?.lang) || "en-US" } });
     winDone = true; winPct = 100;
   } catch (e) { errorMsg = String(e); winLog.push("✗ " + String(e)); }
   winBusy = false; render();

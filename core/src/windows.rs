@@ -116,22 +116,28 @@ pub fn compat(hw: &HardwareProfile, cpu_gen: &str, rules: &Rules, isos: &[WinIso
         let mut badge = "Mos".to_string();
         let mut notes: Vec<String> = vec![];
         if hw.memory_gb < w["min_ram_gb"].as_f64().unwrap_or(0.0) { status = "bad".into(); badge = "RAM kam".into(); notes.push(format!("Kamida {} GB RAM kerak", w["min_ram_gb"])); }
-        if w["needs_uefi"] == true && !hw.board.uefi { status = "bad".into(); badge = "UEFI kerak".into(); notes.push("Legacy BIOS — Windows 11 UEFI talab qiladi".into()); }
+        if !hw.board.uefi { status = "bad".into(); badge = "UEFI kerak".into(); notes.push("Max Boot faqat UEFI/GPT oʻrnatadi — BIOS'da UEFI rejimini yoqing".into()); }
         if id == "win11" {
-            let official = strs(&w["official_cpu_min"]).iter().any(|c| c == cpu_gen);
+            // unknown generation (newer than cpu.json knows) counts as official
+            let official = pos(cpu_gen).is_none() || strs(&w["official_cpu_min"]).iter().any(|c| c == cpu_gen);
             if !official { if status == "ok" { status = "warn".into(); badge = "TPM/CPU talabi — bypass".into(); } notes.push(w["notes_bypass"].as_str().unwrap_or("").into()); }
             else { notes.push("Bu CPU rasmiy roʻyxatda; TPM BIOS'da yoqilgan boʻlsa yangilanishlar toʻliq".into()); }
         }
         if id == "win7" {
             let maxc = strs(&w["max_cpu"]);
-            if let (Some(p), Some(pm)) = (pos(cpu_gen), maxc.last().and_then(|m| pos(m))) {
-                if p > pm { status = "bad".into(); badge = "Juda yangi platforma".into(); notes.push("Coffee Lake va keyingi avlodlarda Windows 7 rasman ishlamaydi".into()); }
-                else if p >= pos("skylake").unwrap_or(99) { status = "warn".into(); badge = "USB3/NVMe driver kerak".into(); notes.push(w["notes_warn"].as_str().unwrap_or("").into()); }
+            match (pos(cpu_gen), maxc.last().and_then(|m| pos(m))) {
+                (Some(p), Some(pm)) if p > pm => { status = "bad".into(); badge = "Juda yangi platforma".into(); notes.push("Coffee Lake va keyingi avlodlarda Windows 7 rasman ishlamaydi".into()); }
+                (Some(p), Some(_)) if p >= pos("skylake").unwrap_or(usize::MAX) => { status = "warn".into(); badge = "USB3/NVMe driver kerak".into(); notes.push(w["notes_warn"].as_str().unwrap_or("").into()); }
+                (None, _) => { status = "bad".into(); badge = "Nomaʼlum/yangi platforma".into(); notes.push("Bu CPU avlodi uchun Windows 7 qoʻllanmaydi".into()); }
+                _ => {}
             }
+            // Win7 install path (no EFI loader in ISO, different unattend schema) is not implemented yet
+            if status != "bad" { status = "warn".into(); badge = "Hali qoʻllanmaydi".into(); notes.push("Windows 7 oʻrnatish keyingi versiyada".into()); }
             if hw.has_nvme() && status != "bad" { status = "warn".into(); notes.push("NVMe diskka Windows 7 uchun KB2990941 hotfix obrazga qoʻshiladi".into()); }
             if hw.gpus.iter().any(|g| g.vendor == "10DE" && u32::from_str_radix(&g.device, 16).unwrap_or(0) >= 0x1E00) { notes.push("RTX karta uchun Windows 7 driveri yoʻq".into()); }
         }
         if iso.is_none() { notes.push("ISO yoʻq — DATA/ISO papkasiga tashlang".into()); }
+        let iso = if id == "win7" { None } else { iso };
         if status == "ok" { notes.insert(0, w["notes_ok"].as_str().unwrap_or("").into()); }
         out.push(WinCompat { id, name, status, badge, note: notes.join(" · "), iso });
     }
@@ -157,6 +163,9 @@ pub struct WinInstallOptions {
     pub minimal_telemetry: bool,
     pub drivers_dir: Option<PathBuf>, // DATA/Drivers
     pub defer_updates: bool,
+    /// UI language actually present in the chosen edition (from WinEdition.lang); falls back to en-US
+    #[serde(default)]
+    pub ui_language: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +173,24 @@ pub struct Step { pub title: String, pub cmd: Vec<String> }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WinProgress { pub step: u32, pub total: u32, pub title: String, pub log: String }
+
+/// Case-insensitive path resolve (ISO9660/UDF mounts are case-sensitive on Linux; custom ISOs vary).
+fn ci(base: &Path, rel: &str) -> Option<PathBuf> {
+    let mut p = base.to_path_buf();
+    for seg in rel.split('/') {
+        let e = std::fs::read_dir(&p).ok()?.flatten().find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(seg))?;
+        p = e.path();
+    }
+    Some(p)
+}
+
+/// partprobe + udev settle + wait for the device node.
+fn settle(disk: &str, dev: &str) -> Result<()> {
+    let _ = Command::new("partprobe").arg(disk).status();
+    let _ = Command::new("udevadm").args(["settle", "--timeout=15"]).status();
+    for _ in 0..40 { if Path::new(dev).exists() { return Ok(()); } std::thread::sleep(std::time::Duration::from_millis(250)); }
+    bail!("boʻlim paydo boʻlmadi: {}", dev)
+}
 
 fn part(disk: &str, n: u32) -> String { if disk.contains("nvme") || disk.contains("mmcblk") { format!("{}p{}", disk, n) } else { format!("{}{}", disk, n) } }
 
@@ -187,6 +214,16 @@ pub fn run_install(o: &WinInstallOptions, mut progress: impl FnMut(WinProgress))
     };
 
     let disk = &o.target_disk;
+    // Pre-flight: ISO must have everything we need (cheap check before touching the disk)
+    std::fs::create_dir_all("/mnt/maxboot/esp")?; std::fs::create_dir_all("/mnt/maxboot/win")?; std::fs::create_dir_all("/mnt/maxboot/iso")?;
+    run(&["mount", "-o", "loop,ro", o.iso.to_str().unwrap(), "/mnt/maxboot/iso"])?;
+    let iso_root = Path::new("/mnt/maxboot/iso");
+    let install = ["sources/install.wim", "sources/install.esd", "sources/install.swm"].iter().filter_map(|f| ci(iso_root, f)).next().context("ISO ichida sources/install.wim yoʻq")?;
+    let iso_bootx64 = ci(iso_root, "efi/boot/bootx64.efi").context("ISO'da efi/boot/bootx64.efi yoʻq (Windows 7 ISO qoʻllanmaydi)")?;
+    let iso_bcd = ci(iso_root, "efi/microsoft/boot/bcd").context("ISO'da efi/microsoft/boot/bcd yoʻq")?;
+    let iso_bootwim = ci(iso_root, "sources/boot.wim").context("ISO'da sources/boot.wim yoʻq")?;
+    let bootwim_size = std::fs::metadata(&iso_bootwim)?.len();
+
     let (esp, win) = if o.mode == "wipe" {
         say!("Diskni tayyorlash (GPT)", format!("{} toʻliq tozalanadi", disk));
         run(&["wipefs", "-a", disk])?;
@@ -194,71 +231,81 @@ pub fn run_install(o: &WinInstallOptions, mut progress: impl FnMut(WinProgress))
         run(&["sgdisk", "-n", "1:0:+1G", "-t", "1:ef00", "-c", "1:EFI", disk])?;
         run(&["sgdisk", "-n", "2:0:+16M", "-t", "2:0c01", "-c", "2:MSR", disk])?;
         run(&["sgdisk", "-n", "3:0:0", "-t", "3:0700", "-c", "3:Windows", disk])?;
-        run(&["partprobe", disk])?;
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        settle(disk, &part(disk, 3))?;
         (part(disk, 1), part(disk, 3))
     } else {
-        say!("Boʻsh joyda yangi boʻlimlar (dual boot)", "Mavjud boʻlimlar saqlanadi");
-        // find existing ESP; create Windows partition in largest free space
+        say!("Boʻsh joyda yangi boʻlim (dual boot)", "Mavjud boʻlimlar saqlanadi");
         let lsblk = run(&["lsblk", "-rno", "NAME,PARTTYPE", disk])?;
-        let esp_name = lsblk.lines().find(|l| l.to_lowercase().contains("c12a7328")).and_then(|l| l.split_whitespace().next()).map(|s| format!("/dev/{}", s));
-        let esp = esp_name.context("Mavjud EFI boʻlimi topilmadi — dual boot uchun UEFI disk kerak")?;
-        let out = run(&["sgdisk", "-n", "0:0:0", "-t", "0:0700", "-c", "0:Windows", disk])?;
-        let _ = out;
-        run(&["partprobe", disk])?;
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        let lsblk = run(&["lsblk", "-rno", "NAME,PARTLABEL", disk])?;
-        let winp = lsblk.lines().find(|l| l.ends_with(" Windows")).and_then(|l| l.split_whitespace().next()).map(|s| format!("/dev/{}", s)).context("Windows boʻlimi yaratilmadi")?;
-        (esp, winp)
+        let esp = lsblk.lines().find(|l| l.to_lowercase().contains("c12a7328")).and_then(|l| l.split_whitespace().next()).map(|s| format!("/dev/{}", s)).context("Mavjud EFI boʻlimi topilmadi — dual boot uchun UEFI disk kerak")?;
+        let before: std::collections::HashSet<String> = run(&["lsblk", "-rno", "NAME", disk])?.lines().map(String::from).collect();
+        let tag = format!("MaxBoot-{}", std::process::id());
+        run(&["sgdisk", "-n", "0:0:0", "-t", "0:0700", "-c", &format!("0:{}", tag), disk])?;
+        run(&["partprobe", disk])?; let _ = run(&["udevadm", "settle", "--timeout=15"]);
+        let after = run(&["lsblk", "-rno", "NAME", disk])?;
+        let newp = after.lines().find(|n| !before.contains(*n)).map(|n| format!("/dev/{}", n)).context("Yangi boʻlim topilmadi")?;
+        let pn: String = newp.trim_start_matches(disk).trim_start_matches('p').into();
+        let _ = run(&["sgdisk", "-c", &format!("{}:Windows", pn), disk]);
+        settle(disk, &newp)?;
+        (esp, newp)
     };
 
     say!("Formatlash", format!("{} → FAT32, {} → NTFS", esp, win));
     if o.mode == "wipe" { run(&["mkfs.fat", "-F32", "-n", "EFI", &esp])?; }
     run(&["mkfs.ntfs", "-Q", "-L", "Windows", &win])?;
-    std::fs::create_dir_all("/mnt/maxboot/esp")?; std::fs::create_dir_all("/mnt/maxboot/win")?; std::fs::create_dir_all("/mnt/maxboot/iso")?;
     run(&["mount", &esp, "/mnt/maxboot/esp"])?;
-    run(&["mount", "-t", "ntfs3", &win, "/mnt/maxboot/win"]).or_else(|_| run(&["mount", "-t", "ntfs-3g", &win, "/mnt/maxboot/win"]))?;
-    run(&["mount", "-o", "loop,ro", o.iso.to_str().unwrap(), "/mnt/maxboot/iso"])?;
+    // ESP must hold boot.wim for stage 2
+    let df = run(&["df", "--output=avail", "-B1", "/mnt/maxboot/esp"])?;
+    let avail: u64 = df.lines().nth(1).and_then(|l| l.trim().parse().ok()).unwrap_or(0);
+    let need = bootwim_size + (64u64 << 20);
+    if avail < need { bail!("EFI boʻlimida joy kam ({} MB bor, {} MB kerak). Dual boot uchun kattaroq EFI yoki «ustiga» rejim", avail >> 20, need >> 20); }
 
-    let install = ["install.wim", "install.esd", "install.swm"].iter().map(|f| format!("/mnt/maxboot/iso/sources/{}", f)).find(|p| Path::new(p).exists()).context("install.wim yoʻq")?;
-    say!("Obrazni diskka yozish (wimlib)", format!("{} · indeks {}", install, o.edition_index));
-    let st = Command::new("wimlib-imagex").args(["apply", &install, &o.edition_index.to_string(), "/mnt/maxboot/win", "--check"]).status()?;
+    say!("Obrazni diskka yozish (wimlib, NTFS rejimi)", format!("{} · indeks {}", install.display(), o.edition_index));
+    // Apply straight to the unmounted NTFS volume: keeps security descriptors, ADS, reparse points.
+    let mut args: Vec<String> = vec!["apply".into(), install.display().to_string(), o.edition_index.to_string(), win.clone(), "--check".into()];
+    if install.extension().map(|e| e == "swm").unwrap_or(false) { args.push(format!("--ref={}/sources/install*.swm", iso_root.display())); }
+    let st = Command::new("wimlib-imagex").args(&args).status()?;
     if !st.success() { bail!("wimlib apply xato"); }
+    run(&["mount", "-t", "ntfs3", &win, "/mnt/maxboot/win"]).or_else(|_| run(&["mount", "-t", "ntfs-3g", &win, "/mnt/maxboot/win"]))?;
 
     say!("Sozlamalar (unattend.xml, driverlar)", format!("foydalanuvchi {} · {}", o.user_name, o.locale));
     let panther = Path::new("/mnt/maxboot/win/Windows/Panther");
     std::fs::create_dir_all(panther)?;
-    std::fs::write(panther.join("unattend.xml"), crate::unattend::generate(o, oem_key().filter(|_| o.use_oem_key)))?;
+    let ui_lang = o.ui_language.clone().unwrap_or_else(|| "en-US".into());
+    std::fs::write(panther.join("unattend.xml"), crate::unattend::generate(o, oem_key().filter(|_| o.use_oem_key), &ui_lang))?;
+    std::fs::write(panther.join("maxboot.tag"), "maxboot")?; // stage-2 marker: identifies the applied Windows volume
     let scripts = Path::new("/mnt/maxboot/win/Windows/Setup/Scripts");
     std::fs::create_dir_all(scripts)?;
     std::fs::write(scripts.join("SetupComplete.cmd"), crate::unattend::setup_complete(o))?;
     if let Some(d) = &o.drivers_dir { if d.exists() { crate::fetch::copy_dir(d, Path::new("/mnt/maxboot/win/Drivers"))?; } }
 
     say!("Yuklovchi fayllar (ESP)", "bootmgfw.efi + boot.wim (1 martalik WinPE)");
-    // Stage 2: ISO's EFI loader + BCD + boot.wim with our startnet.cmd
     let esp_root = Path::new("/mnt/maxboot/esp");
     std::fs::create_dir_all(esp_root.join("EFI/Boot"))?;
     std::fs::create_dir_all(esp_root.join("EFI/Microsoft/Boot"))?;
     std::fs::create_dir_all(esp_root.join("sources"))?;
-    std::fs::copy("/mnt/maxboot/iso/efi/boot/bootx64.efi", esp_root.join("EFI/Boot/bootx64.efi")).context("ISO efi/boot/bootx64.efi")?;
-    let bcd_src = ["/mnt/maxboot/iso/efi/microsoft/boot/bcd", "/mnt/maxboot/iso/EFI/Microsoft/Boot/BCD"].iter().find(|p| Path::new(p).exists()).context("ISO BCD")?;
-    std::fs::copy(bcd_src, esp_root.join("EFI/Microsoft/Boot/BCD"))?;
-    if Path::new("/mnt/maxboot/iso/boot/boot.sdi").exists() { std::fs::create_dir_all(esp_root.join("boot"))?; std::fs::copy("/mnt/maxboot/iso/boot/boot.sdi", esp_root.join("boot/boot.sdi"))?; }
-    // copy ISO's fonts/resources used by bootmgr
-    for d in ["efi/microsoft/boot/fonts", "efi/microsoft/boot/resources"] { let s = Path::new("/mnt/maxboot/iso").join(d); if s.exists() { let _ = crate::fetch::copy_dir(&s, &esp_root.join(d.replace("efi/microsoft/boot", "EFI/Microsoft/Boot"))); } }
-    std::fs::copy("/mnt/maxboot/iso/sources/boot.wim", esp_root.join("sources/boot.wim")).context("boot.wim")?;
-    // inject startnet.cmd into boot.wim image 2 (Setup) and 1 (PE) — both, to be safe
-    let startnet = crate::unattend::startnet(&win, &esp, o.drivers_dir.is_some());
-    std::fs::write("/tmp/startnet.cmd", startnet)?;
-    for idx in ["2", "1"] {
-        let _ = Command::new("wimlib-imagex").args(["update", esp_root.join("sources/boot.wim").to_str().unwrap(), idx, "--command=add /tmp/startnet.cmd /Windows/System32/startnet.cmd"]).status();
+    // dual boot: keep whatever was there
+    for (f, bak) in [("EFI/Boot/bootx64.efi", "EFI/Boot/bootx64.efi.maxboot.bak"), ("EFI/Microsoft/Boot/BCD", "EFI/Microsoft/Boot/BCD.maxboot.bak")] {
+        if esp_root.join(f).exists() && !esp_root.join(bak).exists() { std::fs::copy(esp_root.join(f), esp_root.join(bak))?; }
     }
-    // Rename setup.exe autorun: PE runs startnet.cmd via winpeshl → remove winpeshl.ini so cmd runs
-    let _ = Command::new("wimlib-imagex").args(["update", esp_root.join("sources/boot.wim").to_str().unwrap(), "2", "--command=delete --force /Windows/System32/winpeshl.ini"]).status();
+    std::fs::copy(&iso_bootx64, esp_root.join("EFI/Boot/bootx64.efi"))?;
+    std::fs::copy(&iso_bcd, esp_root.join("EFI/Microsoft/Boot/BCD"))?;
+    if let Some(sdi) = ci(iso_root, "boot/boot.sdi") { std::fs::create_dir_all(esp_root.join("boot"))?; std::fs::copy(sdi, esp_root.join("boot/boot.sdi"))?; }
+    for (d, dst) in [("efi/microsoft/boot/fonts", "EFI/Microsoft/Boot/Fonts"), ("efi/microsoft/boot/resources", "EFI/Microsoft/Boot/Resources")] {
+        if let Some(src) = ci(iso_root, d) { let _ = crate::fetch::copy_dir(&src, &esp_root.join(dst)); }
+    }
+    let bw = esp_root.join("sources/boot.wim");
+    std::fs::copy(&iso_bootwim, &bw)?;
+    let bws = bw.to_str().unwrap();
+    std::fs::write("/tmp/startnet.cmd", crate::unattend::startnet(o.drivers_dir.is_some(), o.mode == "dualboot"))?;
+    for idx in ["2", "1"] {
+        let st = Command::new("wimlib-imagex").args(["update", bws, idx, "--command=add /tmp/startnet.cmd /Windows/System32/startnet.cmd"]).status()?;
+        if !st.success() { bail!("boot.wim ({}) ga startnet.cmd yozilmadi", idx); }
+    }
+    let st = Command::new("wimlib-imagex").args(["update", bws, "2", "--command=delete --force /Windows/System32/winpeshl.ini"]).status()?;
+    if !st.success() { bail!("boot.wim: winpeshl.ini oʻchirilmadi"); }
 
     say!("UEFI yuklash tartibi", "Bu disk birinchi");
     let pnum = esp.trim_start_matches(disk).trim_start_matches('p');
-    let _ = run(&["efibootmgr", "-c", "-d", disk, "-p", pnum, "-L", "Windows Boot Manager", "-l", "\\EFI\\Microsoft\\Boot\\bootmgfw.efi"]);
     let _ = run(&["efibootmgr", "-c", "-d", disk, "-p", pnum, "-L", "Max Boot Stage2", "-l", "\\EFI\\Boot\\bootx64.efi"]);
 
     say!("Yakunlash", "sync, umount");

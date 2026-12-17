@@ -8,11 +8,14 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
 C
 cat > /root/.profile <<'P'
+[ -f ~/.bashrc ] && . ~/.bashrc
 if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-  mkdir -p /media/DATA
-  blkid -L DATA >/dev/null 2>&1 && mount -o rw,uid=0,gid=0,umask=000 "$(blkid -L DATA)" /media/DATA 2>/dev/null || true
-  mkdir -p /media/DATA/MaxBoot/cache /media/DATA/ISO /media/DATA/Drivers 2>/dev/null || true
-  export MAXEFI_RULES=/opt/maxboot/rules MAXEFI_CACHE=/media/DATA/MaxBoot/cache XKB_DEFAULT_LAYOUT=us,ru
+  mkdir -p /media/MAXDATA
+  DEV=$(blkid -L MAXDATA 2>/dev/null)
+  [ -n "$DEV" ] && mount -o rw,noatime,uid=0,gid=0,umask=000 "$DEV" /media/MAXDATA 2>/dev/null || true
+  mkdir -p /media/MAXDATA/MaxBoot/cache /media/MAXDATA/ISO /media/MAXDATA/Drivers 2>/dev/null || true
+  export XDG_RUNTIME_DIR=/run/user/0; mkdir -p -m700 $XDG_RUNTIME_DIR
+  export MAXEFI_RULES=/opt/maxboot/rules MAXEFI_CACHE=/media/MAXDATA/MaxBoot/cache XKB_DEFAULT_LAYOUT=us,ru
   exec cage -s -- /usr/local/bin/maxboot-session
 fi
 P

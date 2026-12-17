@@ -1,13 +1,11 @@
 #!/bin/bash
-# Max Boot Live — Mac'da Docker orqali yig'ish (GitHub Actions o'rniga).
-# Kerak: Docker Desktop. Natija: live/out/ (squashfs, vmlinuz, initrd, BOOTX64.EFI) + target/release/maxefi + .deb
+# Max Boot Live — Mac'da Docker orqali yig'ish (GitHub Actions o'rniga; zaxira yo'l, M-seriya Mac'da sekin — qemu).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 docker run --rm --privileged --platform linux/amd64 -v "$PWD":/src -w /src debian:bookworm bash -c '
-set -e
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq && apt-get install -y -qq curl build-essential pkg-config libssl-dev git live-build debootstrap squashfs-tools grub-efi-amd64-bin grub-common \
-  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf file >/dev/null
+set -e; export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq curl build-essential pkg-config libssl-dev git file patchelf live-build debootstrap debian-archive-keyring squashfs-tools grub-efi-amd64-bin grub-common \
+  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev >/dev/null
 curl -fsSL https://sh.rustup.rs | sh -s -- -y -q; . $HOME/.cargo/env
 curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null
 cargo build --release -p maxefi-core
@@ -18,4 +16,4 @@ live/build.sh "$(ls target/release/bundle/deb/*.deb | head -1)"
 cp live/efi/BOOTX64.EFI live/efi/grub.cfg live/out/
 '
 echo; echo "✓ live/out:"; ls -la live/out
-echo "Endi: ./ssd/prepare-ssd.sh /dev/diskN \"$PWD\" 2"
+echo "Endi: ./ssd/prepare-ssd.sh /dev/diskN \"$PWD\" 0"

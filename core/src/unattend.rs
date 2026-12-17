@@ -5,7 +5,7 @@ use crate::windows::WinInstallOptions;
 
 fn x(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
 
-pub fn generate(o: &WinInstallOptions, oem_key: Option<String>) -> String {
+pub fn generate(o: &WinInstallOptions, oem_key: Option<String>, ui_lang: &str) -> String {
     let kbd = if o.keyboard_layouts.is_empty() { "0409:00000409".to_string() } else { o.keyboard_layouts.join(";") };
     let key = oem_key.map(|k| format!("<ProductKey>{}</ProductKey>", x(&k))).unwrap_or_default();
     let account = if o.local_account {
@@ -51,7 +51,8 @@ pub fn generate(o: &WinInstallOptions, oem_key: Option<String>) -> String {
     <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <InputLocale>{kbd}</InputLocale>
       <SystemLocale>{loc}</SystemLocale>
-      <UILanguage>{loc}</UILanguage>
+      <UILanguage>{ui}</UILanguage>
+      <UILanguageFallback>en-US</UILanguageFallback>
       <UserLocale>{loc}</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
@@ -70,7 +71,7 @@ pub fn generate(o: &WinInstallOptions, oem_key: Option<String>) -> String {
     </component>
   </settings>
 </unattend>
-"#, comp = x(&o.computer_name), tz = x(&o.timezone), key = key, kbd = x(&kbd), loc = x(&o.locale), local = o.local_account, account = account)
+"#, comp = x(&o.computer_name), tz = x(&o.timezone), key = key, kbd = x(&kbd), loc = x(&o.locale), ui = x(ui_lang), local = o.local_account, account = account)
 }
 
 pub fn setup_complete(o: &WinInstallOptions) -> String {
@@ -98,38 +99,46 @@ pub fn setup_complete(o: &WinInstallOptions) -> String {
     }
     s.push_str("reg add HKLM\\SYSTEM\\Setup\\MoSetup /v AllowUpgradesWithUnsupportedTPMOrCPU /t REG_DWORD /d 1 /f\r\n");
     s.push_str("del /q C:\\Windows\\Panther\\unattend.xml 2>nul\r\n");
+    s.push_str("del /q C:\\Windows\\Panther\\maxboot.tag 2>nul\r\n");
     s
 }
 
-/// WinPE stage-2 script: locate the applied Windows + ESP, run bcdboot, add drivers,
-/// remove our stage-2 files from the ESP, reboot into Windows.
-pub fn startnet(_win_dev: &str, _esp_dev: &str, drivers: bool) -> String {
-    let drv = if drivers { "if exist %W%\\Drivers dism /image:%W%\\ /add-driver /driver:%W%\\Drivers /recurse /forceunsigned\r\n" } else { "" };
-    format!(r#"@echo off
+/// WinPE stage-2 script: locate the applied Windows (by marker) + ESP, run bcdboot, add drivers,
+/// re-register other Windows installs (dual boot), remove our stage-2 files, reboot.
+pub fn startnet(drivers: bool, dualboot: bool) -> String {
+    let drv = if drivers { "if exist %W%\\Drivers dism /image:%W%\\ /add-driver /driver:%W%\\Drivers /recurse /forceunsigned\n" } else { "" };
+    let others = if dualboot { "for %%d in (C D E F G H I J K L M N O P Q R T U V W Y Z) do if /i not \"%%d:\"==\"%W%\" if exist %%d:\\Windows\\System32\\config\\SYSTEM bcdboot %%d:\\Windows /s %S% /f UEFI /addlast\n" } else { "" };
+    let restore = if dualboot { "if exist %S%\\EFI\\Boot\\bootx64.efi.maxboot.bak ( copy /y %S%\\EFI\\Boot\\bootx64.efi.maxboot.bak %S%\\EFI\\Boot\\bootx64.efi >nul & del /q %S%\\EFI\\Boot\\bootx64.efi.maxboot.bak ) else ( copy /y %S%\\EFI\\Microsoft\\Boot\\bootmgfw.efi %S%\\EFI\\Boot\\bootx64.efi >nul )\n" } else { "copy /y %S%\\EFI\\Microsoft\\Boot\\bootmgfw.efi %S%\\EFI\\Boot\\bootx64.efi >nul\n" };
+    let body = format!(r#"@echo off
 wpeinit
 echo Max Boot: stage 2
 set W=
-for %%d in (C D E F G H I J K L M N O P Q R T U V W X Y Z) do if exist %%d:\Windows\System32\config\SYSTEM if not exist %%d:\sources\boot.wim set W=%%d:
-if "%W%"=="" ( echo Windows boʻlimi topilmadi & pause & exit /b 1 )
-rem ESP: assign S: to the FAT32 partition that has our stage-2 marker
-echo list vol > %TEMP%\dp.txt
+for %%d in (C D E F G H I J K L M N O P Q R T U V W Y Z) do if not defined W if exist %%d:\Windows\Panther\maxboot.tag set W=%%d:
+if not defined W ( echo Windows bo'limi topilmadi ^(maxboot.tag^) & pause & exit /b 1 )
 set S=
-for /f "tokens=2" %%v in ('diskpart /s %TEMP%\dp.txt ^| findstr /i "FAT32"') do (
-  echo select volume %%v > %TEMP%\dp2.txt
-  echo assign letter=S >> %TEMP%\dp2.txt
-  diskpart /s %TEMP%\dp2.txt >nul
-  if exist S:\sources\boot.wim set S=S:
-  if not defined S ( echo select volume %%v > %TEMP%\dp3.txt & echo remove letter=S >> %TEMP%\dp3.txt & diskpart /s %TEMP%\dp3.txt >nul )
+mountvol S: /s >nul 2>&1
+if exist S:\sources\boot.wim set S=S:
+if not defined S mountvol S: /d >nul 2>&1
+if not defined S for %%d in (C D E F G H I J K L M N O P Q R T U V W Y Z) do if not defined S if exist %%d:\sources\boot.wim if exist %%d:\EFI\Boot\bootx64.efi set S=%%d:
+if not defined S (
+  echo list vol > %TEMP%\dp.txt
+  for /f "tokens=2" %%v in ('diskpart /s %TEMP%\dp.txt ^| findstr /i "FAT32"') do if not defined S (
+    echo select volume %%v > %TEMP%\dp2.txt
+    echo assign letter=S >> %TEMP%\dp2.txt
+    diskpart /s %TEMP%\dp2.txt >nul
+    if exist S:\sources\boot.wim ( set S=S: ) else ( echo select volume %%v > %TEMP%\dp3.txt & echo remove letter=S >> %TEMP%\dp3.txt & diskpart /s %TEMP%\dp3.txt >nul )
+  )
 )
-if "%S%"=="" ( echo EFI boʻlimi topilmadi & pause & exit /b 1 )
+if not defined S ( echo EFI bo'limi topilmadi & pause & exit /b 1 )
 echo Windows=%W%  ESP=%S%
-{drv}bcdboot %W%\Windows /s S: /f UEFI /l en-us
-bcdedit /store S:\EFI\Microsoft\Boot\BCD /set {{default}} recoveryenabled No
-rd /s /q S:\sources 2>nul
-rd /s /q S:\boot 2>nul
-del /q S:\EFI\Boot\bootx64.efi 2>nul
-copy /y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\bootx64.efi >nul
-echo Tayyor. Qayta yuklanmoqda...
+{drv}bcdboot %W%\Windows /s %S% /f UEFI
+if errorlevel 1 ( echo bcdboot xato & pause & exit /b 1 )
+bcdedit /store %S%\EFI\Microsoft\Boot\BCD /set {{default}} recoveryenabled No >nul
+{others}del /q %S%\EFI\Microsoft\Boot\BCD.maxboot.bak 2>nul
+rd /s /q %S%\sources 2>nul
+rd /s /q %S%\boot 2>nul
+{restore}echo Tayyor. Qayta yuklanmoqda...
 wpeutil reboot
-"#, drv = drv)
+"#, drv = drv, others = others, restore = restore);
+    body.replace("\r\n", "\n").replace('\n', "\r\n")
 }

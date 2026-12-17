@@ -10,19 +10,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Linux deps (Tauri)
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf live-build debootstrap squashfs-tools
-      - name: Build CLI
-        run: cargo build --release -p maxefi-core
-      - name: Build GUI (.deb)
+      - name: Host deps (live-build)
+        run: sudo apt-get update && sudo apt-get install -y live-build debootstrap debian-archive-keyring squashfs-tools grub-efi-amd64-bin grub-common
+      - name: Build CLI + GUI (.deb) inside Debian bookworm (same glibc as the live image)
         run: |
-          npm ci
-          npx tauri icon src-tauri/icons/icon.png
-          npx tauri build --bundles deb
+          docker run --rm -v "$PWD":/src -w /src debian:bookworm bash -c '
+            set -e; export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq && apt-get install -y -qq curl build-essential pkg-config libssl-dev git file patchelf \
+              libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev >/dev/null
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y -q; . $HOME/.cargo/env
+            curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null
+            cargo build --release -p maxefi-core
+            npm ci --silent && npx tauri icon src-tauri/icons/icon.png >/dev/null && npx tauri build --bundles deb
+            chown -R '"$(id -u):$(id -g)"' target node_modules dist src-tauri/icons
+          '
           ls target/release/bundle/deb/
       - name: Build GRUB EFI loader
         run: |
-          sudo apt-get install -y grub-efi-amd64-bin grub-common
           printf 'search --no-floppy --file /EFI/BOOT/grub.cfg --set=root\nconfigfile /EFI/BOOT/grub.cfg\n' > /tmp/embed.cfg
           grub-mkstandalone -O x86_64-efi -o live/efi/BOOTX64.EFI --modules="part_gpt fat ext2 hfsplus exfat chain search search_label search_fs_file normal configfile linux gfxterm gfxmenu png font loadenv echo test halt reboot efifwsetup all_video" "boot/grub/grub.cfg=/tmp/embed.cfg"
       - name: Build live squashfs

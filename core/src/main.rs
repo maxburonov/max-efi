@@ -31,9 +31,9 @@ enum Cmd {
     /// Pre-fill the download cache (for Live USB) for every kext in the rules
     Prefetch { #[arg(long)] macos: Vec<String> },
     /// Live: what can be installed here (Windows + macOS) as JSON
-    Overview { #[arg(short, long)] profile: Option<PathBuf>, #[arg(long, default_value = "/media/DATA/ISO")] iso_dir: PathBuf, #[arg(long)] macos_installer: Vec<String> },
+    Overview { #[arg(short, long)] profile: Option<PathBuf>, #[arg(long, default_value = "/media/MAXDATA/ISO")] iso_dir: PathBuf, #[arg(long)] macos_installer: Vec<String> },
     /// Live: list Windows ISOs with editions
-    Isos { #[arg(long, default_value = "/media/DATA/ISO")] iso_dir: PathBuf },
+    Isos { #[arg(long, default_value = "/media/MAXDATA/ISO")] iso_dir: PathBuf },
     /// Live: list target disks
     Disks,
     /// Live: install Windows from a JSON options file (see windows::WinInstallOptions)
