@@ -1,29 +1,586 @@
 {
   "_comment": "Ethernet / Wi-Fi / Bluetooth → kext. Matched by PCI vendor:device.",
   "ethernet": [
-    { "match": { "vendor": "10EC", "devices": ["8168", "8111", "8161", "8167", "8169", "2502", "2600"] }, "name": "Realtek RTL8111/8168/8125", "kext": "RealtekRTL8111", "notes": [] },
-    { "match": { "vendor": "10EC", "devices": ["8125"] }, "name": "Realtek RTL8125 2.5G", "kext": "LucyRTL8125Ethernet", "notes": [] },
-    { "match": { "vendor": "10EC", "devices": ["8136", "8137", "8139"] }, "name": "Realtek RTL810x", "kext": "RealtekRTL8100", "notes": [] },
-    { "match": { "vendor": "8086", "devices": ["15B7", "15B8", "15D7", "15D8", "15E3", "15BB", "15BC", "15BD", "15BE", "1533", "1539", "153A", "153B", "1570", "1571", "15A0", "15A1", "15A2", "15A3", "15D6", "15FB", "15FC", "0D4C", "0D4D", "0D4E", "0D4F", "0D53", "0D55", "10F0", "1502", "1503", "10EA", "10EB", "10EF", "10F5", "10D3", "10E5", "294C", "15F2", "15F3", "15E1", "15E2", "15F9", "15FA", "15FD", "15FE", "15FF", "1A1C", "1A1D", "1A1E", "1A1F", "15F4", "15F5", "15F6", "15F7", "15F8"] }, "name": "Intel I21x/I219/I225/I226", "kext": "IntelMausi", "notes": ["I225-V (15F3): macOS 11.1+ native yoki AppleIGB (OC kernel patch bilan)"] },
-    { "match": { "vendor": "14E4", "devices": ["1684", "1686", "1690", "1691", "1692", "1693", "169A", "169B", "16B0", "16B1", "16B2", "16B3", "16B4", "16B5", "16B6", "16B7", "16B8", "16B9", "16BA", "16BB", "16BC", "16BD", "16BE", "16BF", "1600", "1601"] }, "name": "Broadcom BCM57xx", "kext": null, "notes": ["Native (AppleBCM5701Ethernet)"] },
-    { "match": { "vendor": "1969", "devices": ["1091", "1090", "10A1", "10A0", "1073", "1083", "2060", "2062", "1062", "1063", "1026", "1048", "E091", "E0A1", "E0B1"] }, "name": "Qualcomm Atheros AR81xx/AR816x/Killer E2xxx", "kext": "AtherosE2200Ethernet", "notes": ["Killer E2200/E2400/E2500 — AtherosE2200Ethernet"] },
-    { "match": { "vendor": "1D6A", "devices": ["07B1", "87B1", "14C0", "94C0", "04C0", "00D1"] }, "name": "Aquantia AQC107/113", "kext": null, "notes": ["Native, SmallTree/Mac Pro emulyatsiyasi kerak boʻlishi mumkin"] },
-    { "match": { "vendor": "1186", "devices": ["4300", "4302", "4B00", "4B01", "4B02", "4B03"] }, "name": "D-Link DGE-528T", "kext": "RealtekRTL8111", "notes": [] },
-    { "match": { "vendor": "11AB", "devices": ["4320", "4350", "4351", "4352", "4353", "4354", "4355", "4356", "4357", "4360", "4361", "4362", "4363", "4364", "4365", "4366", "4367", "4368", "4369", "436A", "436B", "436C", "436D", "4370", "4380", "4381", "4382"] }, "name": "Marvell Yukon", "kext": null, "notes": ["Native (AppleYukon2)"] }
+    {
+      "match": {
+        "vendor": "8086",
+        "devices": [
+          "15F2",
+          "15F3"
+        ]
+      },
+      "name": "Intel I225-V 2.5G",
+      "kext": null,
+      "spoof_device_id": "F2150000",
+      "notes": [
+        "Native (AppleIntelI210Ethernet), device-id F2150000 spoof avtomatik qoʻshiladi"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "8086",
+        "devices": [
+          "1533",
+          "1539"
+        ]
+      },
+      "name": "Intel I210/I211",
+      "kext": null,
+      "weak": true,
+      "notes": [
+        "Kext yoʻq qoidalarda — AppleIGB kerak (qoʻlda) yoki USB Ethernet"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "8086",
+        "devices": [
+          "10D3"
+        ]
+      },
+      "name": "Intel 82574L",
+      "kext": null,
+      "notes": [
+        "Native"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "10EC",
+        "devices": [
+          "8168",
+          "8111",
+          "8161",
+          "8167",
+          "8169",
+          "2502",
+          "2600"
+        ]
+      },
+      "name": "Realtek RTL8111/8168/8125",
+      "kext": "RealtekRTL8111",
+      "notes": []
+    },
+    {
+      "match": {
+        "vendor": "10EC",
+        "devices": [
+          "8125"
+        ]
+      },
+      "name": "Realtek RTL8125 2.5G",
+      "kext": "LucyRTL8125Ethernet",
+      "notes": []
+    },
+    {
+      "match": {
+        "vendor": "10EC",
+        "devices": [
+          "8136",
+          "8137",
+          "8139"
+        ]
+      },
+      "name": "Realtek RTL810x",
+      "kext": "RealtekRTL8100",
+      "notes": []
+    },
+    {
+      "match": {
+        "vendor": "8086",
+        "devices": [
+          "15B7",
+          "15B8",
+          "15D7",
+          "15D8",
+          "15E3",
+          "15BB",
+          "15BC",
+          "15BD",
+          "15BE",
+          "153A",
+          "153B",
+          "1570",
+          "1571",
+          "15A0",
+          "15A1",
+          "15A2",
+          "15A3",
+          "15D6",
+          "15FB",
+          "15FC",
+          "0D4C",
+          "0D4D",
+          "0D4E",
+          "0D4F",
+          "0D53",
+          "0D55",
+          "10F0",
+          "1502",
+          "1503",
+          "10EA",
+          "10EB",
+          "10EF",
+          "10F5",
+          "10E5",
+          "15E1",
+          "15E2",
+          "15F9",
+          "15FA",
+          "15FD",
+          "15FE",
+          "15FF",
+          "1A1C",
+          "1A1D",
+          "1A1E",
+          "1A1F",
+          "15F4",
+          "15F5",
+          "15F6",
+          "15F7",
+          "15F8"
+        ]
+      },
+      "name": "Intel I21x/I219/I225/I226",
+      "kext": "IntelMausi",
+      "notes": []
+    },
+    {
+      "match": {
+        "vendor": "14E4",
+        "devices": [
+          "1684",
+          "1686",
+          "1690",
+          "1691",
+          "1692",
+          "1693",
+          "169A",
+          "169B",
+          "16B0",
+          "16B1",
+          "16B2",
+          "16B3",
+          "16B4",
+          "16B5",
+          "16B6",
+          "16B7",
+          "16B8",
+          "16B9",
+          "16BA",
+          "16BB",
+          "16BC",
+          "16BD",
+          "16BE",
+          "16BF",
+          "1600",
+          "1601"
+        ]
+      },
+      "name": "Broadcom BCM57xx",
+      "kext": null,
+      "notes": [
+        "Native (AppleBCM5701Ethernet)"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "1969",
+        "devices": [
+          "1091",
+          "1090",
+          "10A1",
+          "10A0",
+          "1073",
+          "1083",
+          "2060",
+          "2062",
+          "1062",
+          "1063",
+          "1026",
+          "1048",
+          "E091",
+          "E0A1",
+          "E0B1"
+        ]
+      },
+      "name": "Qualcomm Atheros AR81xx/AR816x/Killer E2xxx",
+      "kext": "AtherosE2200Ethernet",
+      "notes": [
+        "Killer E2200/E2400/E2500 — AtherosE2200Ethernet"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "1D6A",
+        "devices": [
+          "07B1",
+          "87B1",
+          "14C0",
+          "94C0",
+          "04C0",
+          "00D1"
+        ]
+      },
+      "name": "Aquantia AQC107/113",
+      "kext": null,
+      "notes": [
+        "Native, SmallTree/Mac Pro emulyatsiyasi kerak boʻlishi mumkin"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "1186",
+        "devices": [
+          "4300",
+          "4302",
+          "4B00",
+          "4B01",
+          "4B02",
+          "4B03"
+        ]
+      },
+      "name": "D-Link DGE-528T",
+      "kext": "RealtekRTL8111",
+      "notes": []
+    },
+    {
+      "match": {
+        "vendor": "11AB",
+        "devices": [
+          "4320",
+          "4350",
+          "4351",
+          "4352",
+          "4353",
+          "4354",
+          "4355",
+          "4356",
+          "4357",
+          "4360",
+          "4361",
+          "4362",
+          "4363",
+          "4364",
+          "4365",
+          "4366",
+          "4367",
+          "4368",
+          "4369",
+          "436A",
+          "436B",
+          "436C",
+          "436D",
+          "4370",
+          "4380",
+          "4381",
+          "4382"
+        ]
+      },
+      "name": "Marvell Yukon",
+      "kext": null,
+      "notes": [
+        "Native (AppleYukon2)"
+      ]
+    }
   ],
   "wifi": [
-    { "match": { "vendor": "8086", "devices": ["08B1", "08B2", "08B3", "08B4", "095A", "095B", "3165", "3166", "24F3", "24F4", "24F5", "24F6", "24FB", "24FD", "2526", "2723", "2725", "A370", "9DF0", "02F0", "06F0", "34F0", "43F0", "4DF0", "A0F0", "31DC", "30DC", "51F0", "51F1", "54F0", "7AF0", "7E40", "7F70", "272B", "0082", "0083", "0084", "0085", "0087", "0089", "008A", "008B", "0090", "0091", "0885", "0886", "0887", "0888", "088E", "088F", "0890", "0891", "0892", "0893", "0894", "0895", "0896", "0897"] }, "name": "Intel Wi-Fi", "kext": "AirportItlwm", "alt_kext": "itlwm", "notes": ["AirportItlwm: native-ga oʻxshash, lekin AirDrop/Handoff/Continuity yoʻq. macOS versiyasiga mos AirportItlwm kerak"], "continuity": false },
-    { "match": { "vendor": "14E4", "devices": ["43A0", "43A3", "43BA", "43BB", "43BC", "43A2", "43B1", "43B2", "4331", "4353", "4357", "43AE", "4360", "43A1", "43C3", "4464", "4465"] }, "name": "Broadcom BCM943xx/4360/4350 (Apple-style)", "kext": "AirportBrcmFixup", "notes": ["macOS 14+: BCM4360/43xx tashlab ketilgan — root patch (OCLP) kerak"], "root_patch_from": "14", "continuity": true },
-    { "match": { "vendor": "14E4", "devices": ["4350", "43EC", "43A4", "43B4"] }, "name": "Broadcom BCM43xx (OEM)", "kext": "AirportBrcmFixup", "notes": ["brcmfx-driver boot-arg kerak boʻlishi mumkin"], "root_patch_from": "14", "continuity": true },
-    { "match": { "vendor": "14E4", "devices": ["43B1"] }, "name": "Broadcom BCM4352", "kext": "AirportBrcmFixup", "notes": ["macOS 12+ tashlab ketilgan — root patch"], "root_patch_from": "12", "continuity": true },
-    { "match": { "vendor": "168C", "devices": ["002B", "0030", "0032", "0033", "0034", "0036", "0037", "003E", "0042", "0046", "0050", "0056"] }, "name": "Qualcomm Atheros", "kext": "ATH9KFixup", "notes": ["Faqat eski modellar, High Sierra+ yomon. Almashtirish tavsiya"], "continuity": false, "weak": true },
-    { "match": { "vendor": "10EC", "devices": ["8179", "8176", "B723", "8821", "8812", "8822", "C821", "C822", "B822", "C82F", "8852", "C852"] }, "name": "Realtek Wi-Fi", "kext": null, "notes": ["macOS'da yoʻq — USB adapter (Realtek) yoki Broadcom/Intel karta kerak"], "unsupported": true },
-    { "match": { "vendor": "14C3", "devices": ["7961", "7922", "0616", "0608", "7906"] }, "name": "MediaTek MT7921/7922", "kext": null, "notes": ["macOS'da yoʻq"], "unsupported": true }
+    {
+      "match": {
+        "vendor": "8086",
+        "devices": [
+          "08B1",
+          "08B2",
+          "08B3",
+          "08B4",
+          "095A",
+          "095B",
+          "3165",
+          "3166",
+          "24F3",
+          "24F4",
+          "24F5",
+          "24F6",
+          "24FB",
+          "24FD",
+          "2526",
+          "2723",
+          "2725",
+          "A370",
+          "9DF0",
+          "02F0",
+          "06F0",
+          "34F0",
+          "43F0",
+          "4DF0",
+          "A0F0",
+          "31DC",
+          "30DC",
+          "51F0",
+          "51F1",
+          "54F0",
+          "7AF0",
+          "7E40",
+          "7F70",
+          "272B",
+          "0082",
+          "0083",
+          "0084",
+          "0085",
+          "0087",
+          "0089",
+          "008A",
+          "008B",
+          "0090",
+          "0091",
+          "0885",
+          "0886",
+          "0887",
+          "0888",
+          "088E",
+          "088F",
+          "0890",
+          "0891",
+          "0892",
+          "0893",
+          "0894",
+          "0895",
+          "0896",
+          "0897"
+        ]
+      },
+      "name": "Intel Wi-Fi",
+      "kext": "AirportItlwm",
+      "alt_kext": "itlwm",
+      "notes": [
+        "macOS ≤13: AirportItlwm (native Wi-Fi menyusi). macOS 14+: itlwm + HeliPort (AirportItlwm 14.4+ da IOSkywalk patch talab qiladi). AirDrop/Handoff yoʻq"
+      ],
+      "continuity": false
+    },
+    {
+      "match": {
+        "vendor": "14E4",
+        "devices": [
+          "43A0",
+          "43A3",
+          "43BA",
+          "43BB",
+          "43BC",
+          "43A2",
+          "43B1",
+          "43B2",
+          "4331",
+          "4353",
+          "4357",
+          "43AE",
+          "4360",
+          "43A1",
+          "43C3",
+          "4464",
+          "4465"
+        ]
+      },
+      "name": "Broadcom BCM943xx/4360/4350 (Apple-style)",
+      "kext": "AirportBrcmFixup",
+      "notes": [
+        "macOS 14+: BCM4360/43xx tashlab ketilgan — root patch (OCLP) kerak"
+      ],
+      "root_patch_from": "14",
+      "continuity": true
+    },
+    {
+      "match": {
+        "vendor": "14E4",
+        "devices": [
+          "4350",
+          "43EC",
+          "43A4",
+          "43B4"
+        ]
+      },
+      "name": "Broadcom BCM43xx (OEM)",
+      "kext": "AirportBrcmFixup",
+      "notes": [
+        "brcmfx-driver boot-arg kerak boʻlishi mumkin"
+      ],
+      "root_patch_from": "14",
+      "continuity": true
+    },
+    {
+      "match": {
+        "vendor": "14E4",
+        "devices": [
+          "43B1"
+        ]
+      },
+      "name": "Broadcom BCM4352",
+      "kext": "AirportBrcmFixup",
+      "notes": [
+        "macOS 12+ tashlab ketilgan — root patch"
+      ],
+      "root_patch_from": "12",
+      "continuity": true
+    },
+    {
+      "match": {
+        "vendor": "168C",
+        "devices": [
+          "002B",
+          "0030",
+          "0032",
+          "0033",
+          "0034",
+          "0036",
+          "0037",
+          "003E",
+          "0042",
+          "0046",
+          "0050",
+          "0056"
+        ]
+      },
+      "name": "Qualcomm Atheros",
+      "kext": null,
+      "notes": [
+        "Faqat juda eski modellar; kext qoʻshilmaydi — Broadcom kartaga almashtiring"
+      ],
+      "continuity": false,
+      "weak": true
+    },
+    {
+      "match": {
+        "vendor": "10EC",
+        "devices": [
+          "8179",
+          "8176",
+          "B723",
+          "8821",
+          "8812",
+          "8822",
+          "C821",
+          "C822",
+          "B822",
+          "C82F",
+          "8852",
+          "C852"
+        ]
+      },
+      "name": "Realtek Wi-Fi",
+      "kext": null,
+      "notes": [
+        "macOS'da yoʻq — USB adapter (Realtek) yoki Broadcom/Intel karta kerak"
+      ],
+      "unsupported": true
+    },
+    {
+      "match": {
+        "vendor": "14C3",
+        "devices": [
+          "7961",
+          "7922",
+          "0616",
+          "0608",
+          "7906"
+        ]
+      },
+      "name": "MediaTek MT7921/7922",
+      "kext": null,
+      "notes": [
+        "macOS'da yoʻq"
+      ],
+      "unsupported": true
+    }
   ],
   "bluetooth": [
-    { "match": { "vendor": "8087", "devices": ["0A2A", "0A2B", "0AA7", "0AAA", "0025", "0026", "0029", "0032", "0033", "0035", "0036", "0038", "07DA", "07DC", "0A2A", "0A2B", "0AA7", "0AAA", "0026", "0029", "0032", "0033", "0035", "0036", "0038"] }, "name": "Intel Bluetooth", "kexts": ["IntelBluetoothFirmware", "IntelBTPatcher"], "notes": ["macOS 12+ uchun IntelBluetoothFirmware + IntelBTPatcher; 11 va pastda BluetoothFixup oʻrniga IntelBluetoothInjector"] },
-    { "match": { "vendor": "0A5C", "devices": ["216F", "21E8", "21EC", "6412", "6410", "640B", "217F", "21E6", "21E1", "21E3", "22BE", "216E"] }, "name": "Broadcom Bluetooth (USB)", "kexts": ["BrcmPatchRAM3", "BrcmFirmwareData", "BrcmBluetoothInjector"], "notes": ["macOS 12+: BrcmPatchRAM3 + BrcmFirmwareData + BlueToolFixup"] },
-    { "match": { "vendor": "0489", "devices": ["E0A2", "E07A", "E078", "E0C8", "E0CD"] }, "name": "Qualcomm/Atheros Bluetooth", "kexts": [], "notes": ["Qisman ishlaydi"], "weak": true }
+    {
+      "match": {
+        "vendor": "8087",
+        "devices": [
+          "0A2A",
+          "0A2B",
+          "0AA7",
+          "0AAA",
+          "0025",
+          "0026",
+          "0029",
+          "0032",
+          "0033",
+          "0035",
+          "0036",
+          "0038",
+          "07DA",
+          "07DC",
+          "0A2A",
+          "0A2B",
+          "0AA7",
+          "0AAA",
+          "0026",
+          "0029",
+          "0032",
+          "0033",
+          "0035",
+          "0036",
+          "0038"
+        ]
+      },
+      "name": "Intel Bluetooth",
+      "kexts": [
+        "IntelBluetoothFirmware",
+        "IntelBTPatcher",
+        "BlueToolFixup",
+        "IntelBluetoothInjector"
+      ],
+      "notes": [
+        "macOS 12+ uchun IntelBluetoothFirmware + IntelBTPatcher; 11 va pastda BluetoothFixup oʻrniga IntelBluetoothInjector"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "0A5C",
+        "devices": [
+          "216F",
+          "21E8",
+          "21EC",
+          "6412",
+          "6410",
+          "640B",
+          "217F",
+          "21E6",
+          "21E1",
+          "21E3",
+          "22BE",
+          "216E"
+        ]
+      },
+      "name": "Broadcom Bluetooth (USB)",
+      "kexts": [
+        "BrcmFirmwareData",
+        "BrcmPatchRAM3",
+        "BrcmBluetoothInjector",
+        "BlueToolFixup"
+      ],
+      "notes": [
+        "macOS 12+: BrcmPatchRAM3 + BrcmFirmwareData + BlueToolFixup"
+      ]
+    },
+    {
+      "match": {
+        "vendor": "0489",
+        "devices": [
+          "E0A2",
+          "E07A",
+          "E078",
+          "E0C8",
+          "E0CD"
+        ]
+      },
+      "name": "Qualcomm/Atheros Bluetooth",
+      "kexts": [],
+      "notes": [
+        "Qisman ishlaydi"
+      ],
+      "weak": true
+    }
   ],
   "continuity_note": "AirDrop, Handoff, Universal Control, iPhone Mirroring faqat Broadcom (Apple-style) Wi-Fi/BT kartalar bilan ishlaydi (BCM94360NG, BCM943602CS, DW1560, BCM94352Z). Intel Wi-Fi bilan oddiy Wi-Fi ishlaydi, Continuity yoʻq."
 }

@@ -131,6 +131,8 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
     // -------- GPU
     let mut igpu: Option<Value> = None;
     let mut dgpu_ok = false;
+    let mut dgpu_unsupported: Vec<String> = vec![]; // device paths of dGPUs macOS can't drive
+    let mut spoofs: Vec<(String, String)> = vec![]; // (device path, device-id data)
     let mut dgpu_patched = false;
     let mut gpu_root_from: Option<String> = None; // earliest version that needs root patch for *any* used GPU
     let mut gpu_native_max: Option<String> = None;
@@ -158,9 +160,11 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
                     let name = r["name"].as_str().unwrap_or("AMD GPU");
                     if r["unsupported"] == true {
                         push(&mut compat, "gpu", name, Status::Bad, "Mos emas", &strs(&r["notes"]).join(". "));
+                        dgpu_unsupported.push(g.device_path());
                     } else {
                         let rp = r["root_patch_from"].as_str().map(String::from);
                         push(&mut compat, "gpu", name, if rp.is_some() { Status::Warn } else { Status::Ok }, &rp.as_ref().map(|v| format!("Root patch ({}+)", v)).unwrap_or("Native".into()), &strs(&r["notes"]).join(". "));
+                        if let Some(sp) = r["spoof_device_id"].as_str() { spoofs.push((g.device_path(), sp.into())); }
                         for a in strs(&r["boot_args"]) { if !boot_args.contains(&a) { boot_args.push(a); } }
                         if rp.is_some() { dgpu_patched = true; gpu_root_from = min_ver(gpu_root_from, rp); if let Some(m) = r["max_native"].as_str() { gpu_native_max = min_ver(gpu_native_max, Some(m.into())); } } else { dgpu_ok = true; }
                     }
@@ -174,6 +178,7 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
                     if r["unsupported"] == true {
                         push(&mut compat, "gpu", name, Status::Bad, "Mos emas", &strs(&r["notes"]).join(". "));
                         warnings.push(format!("{}: macOS'da ishlamaydi — iGPU'ni BIOS'da yoqing yoki AMD kartaga oʻting", name));
+                        dgpu_unsupported.push(g.device_path());
                     } else {
                         let rp = r["root_patch_from"].as_str().map(String::from);
                         push(&mut compat, "gpu", name, Status::Warn, &rp.as_ref().map(|v| format!("Root patch ({}+)", v)).unwrap_or("Native".into()), &strs(&r["notes"]).join(". "));
@@ -182,6 +187,7 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
                     }
                 } else {
                     push(&mut compat, "gpu", &format!("NVIDIA {} ({})", g.name, g.device), Status::Bad, "Mos emas", "Yangi NVIDIA kartalar macOS'da ishlamaydi");
+                    dgpu_unsupported.push(g.device_path());
                 }
             }
             _ => push(&mut compat, "gpu", &g.name, Status::Warn, "Nomaʼlum", ""),
@@ -213,7 +219,11 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
         audio_layout = Some(1);
     }
     plan.audio_layout = audio_layout;
-    plan.audio_device_path = hw.audio_controllers.iter().find(|a| a.vendor == "8086" || a.vendor == "1022").map(|a| a.device_path());
+    let hdmi_ctrl = ["0C0C", "0A0C", "0D0C", "160C"];
+    plan.audio_device_path = hw.audio_controllers.iter()
+        .filter(|a| (a.vendor == "8086" || a.vendor == "1022") && !hdmi_ctrl.contains(&a.device.as_str()))
+        .min_by_key(|a| if a.addr.ends_with("1b.0") || a.addr.ends_with("1f.3") { 0 } else { 1 })
+        .map(|a| a.device_path());
 
     // -------- Ethernet
     for e in &hw.ethernet {
@@ -221,7 +231,8 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
             Some(r) => {
                 let name = r["name"].as_str().unwrap_or(&e.name);
                 let k = r["kext"].as_str();
-                push(&mut compat, "ethernet", name, Status::Ok, k.unwrap_or("Native"), &strs(&r["notes"]).join(". "));
+                push(&mut compat, "ethernet", name, if r["weak"] == true { Status::Warn } else { Status::Ok }, k.unwrap_or("Native"), &strs(&r["notes"]).join(". "));
+                if let Some(sp) = r["spoof_device_id"].as_str() { spoofs.push((e.device_path(), sp.into())); }
                 if let Some(k) = k { add_kext(&mut kexts, rules, k, &format!("Ethernet: {}", name)); }
             }
             None => push(&mut compat, "ethernet", &format!("{} ({}:{})", e.name, e.vendor, e.device), Status::Warn, "Nomaʼlum", "Driver topilmadi — USB Ethernet adapter kerak boʻlishi mumkin"),
@@ -290,6 +301,7 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
             notes.push(format!("{} rasman {}gacha; {} da SMBIOS spoof", plan.cpu_gen_name, max_native, m.name));
             status = Status::Warn;
         }
+        if (plan.cpu_gen == "sandy" || plan.cpu_gen == "ivy") && version::ge(v, "13") { status = Status::Warn; rps.push("CPU quvvat boshqaruvi (AppleIntelCPUPowerManagement, OCLP)".to_string()); }
         // GPU
         if user_igpu_only {
             if let Some(rp) = &igpu_root_from {
@@ -324,7 +336,10 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
     // -------- SMBIOS
     let ff = if hw.laptop { "laptop" } else if hw.chipset.starts_with('X') && hw.chipset.len() >= 3 { "hedt" } else { "desktop" };
     let mut smbios = gen["smbios"][ff].as_str().unwrap_or("iMac15,1").to_string();
-    if version::gt(&chosen, &max_native) {
+    let keep_native_smbios = plan.cpu_gen == "sandy" || plan.cpu_gen == "ivy";
+    if version::gt(&chosen, &max_native) && keep_native_smbios {
+        warnings.push(format!("{} macOS {} da rasman yoʻq — OCLP usuli: asl SMBIOS {} + -no_compat_check + revpatch=sbvmm", plan.cpu_gen_name, chosen, smbios));
+    } else if version::gt(&chosen, &max_native) {
         // CPU not officially supported on this macOS → spoof a model Apple still supports there
         smbios = if hw.laptop {
             if version::ge(&chosen, "26") { "MacBookPro16,1" } else if version::ge(&chosen, "14") { "MacBookPro15,2" } else { "MacBookPro14,1" }
@@ -361,6 +376,13 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
         add_kext(&mut kexts, rules, "AMDRyzenCPUPowerManagement", "AMD CPU PM");
         add_kext(&mut kexts, rules, "SMCAMDProcessor", "AMD CPU sensor");
     }
+    if kexts.iter().any(|k| k.name == "AirportItlwm") {
+        if version::ge(&chosen, "14") {
+            kexts.retain(|k| k.name != "AirportItlwm");
+            add_kext(&mut kexts, rules, "itlwm", "Intel Wi-Fi (macOS 14+: itlwm + HeliPort ilovasi)");
+            warnings.push("Intel Wi-Fi macOS 14+: itlwm ishlatiladi — Wi-Fi'ga ulanish uchun HeliPort ilovasini oʻrnating".into());
+        } else { kexts.retain(|k| k.name != "itlwm"); }
+    }
     // macOS version gating of bundled BT kexts
     kexts.retain(|k| {
         let r = rules.kext(&k.name).unwrap_or(Value::Null);
@@ -368,7 +390,6 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
         min.map(|m| version::ge(&chosen, m)).unwrap_or(true) && max.map(|m| version::le(&chosen, m)).unwrap_or(true)
     });
     // AirportItlwm vs itlwm: both exist in rules; prefer AirportItlwm (native UI)
-    if kexts.iter().any(|k| k.name == "AirportItlwm") { kexts.retain(|k| k.name != "itlwm"); }
     kexts.sort_by_key(|k| k.order);
     plan.kexts = kexts;
 
@@ -384,7 +405,8 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
             }
         }
         if s == "SSDT-PM" {
-            ssdts.push(SsdtChoice { name: "SSDT-PLUG".into(), reason: "Sandy/Ivy: SSDT-PM yoʻq — PLUG + AppleCpuPmCfgLock bilan".into(), enabled: true, generate: false });
+            // XCPM plugin-type=1 only makes sense on 12.3+ (Ventura+ here) for Sandy/Ivy; otherwise rely on AppleCpuPmCfgLock + native ACPI_SMC_PlatformPlugin
+            if version::ge(&chosen, "13") { ssdts.push(SsdtChoice { name: "SSDT-PLUG".into(), reason: "Sandy/Ivy 13+: XCPM (plugin-type)".into(), enabled: true, generate: false }); }
             continue;
         }
         ssdts.push(SsdtChoice { name: s.clone(), reason: r["desc"].as_str().unwrap_or("").into(), enabled: true, generate: r["generate"] == true });
@@ -400,13 +422,23 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
     plan.kernel_quirks = gen["kernel"].as_object().cloned().unwrap_or_default();
     plan.uefi_quirks = gen["uefi"].as_object().cloned().unwrap_or_default();
     plan.uefi_quirks.remove("ProtocolOverrides");
+    let chip = hw.chipset.to_uppercase();
+    if plan.cpu_gen == "coffeelake" && chip.contains("Z390") { plan.booter_quirks.insert("ProtectUefiServices".into(), Value::Bool(true)); }
+    if plan.amd_patches && (chip.contains("B550") || chip.contains("A520") || chip.contains("TRX40")) { plan.booter_quirks.insert("SetupVirtualMap".into(), Value::Bool(false)); }
     for a in strs(&gen["boot_args"]) { if !boot_args.contains(&a) { boot_args.push(a); } }
     if let Some(l) = audio_layout { boot_args.push(format!("alcid={}", l)); }
     // keepsyms + debug for first boot
     boot_args.push("-v".into()); boot_args.push("keepsyms=1".into()); boot_args.push("debug=0x100".into());
-    if plan.cpu_gen == "sandy" || plan.cpu_gen == "ivy" { if version::ge(&chosen, "11") { boot_args.push("-no_compat_check".into()); } }
     if version::gt(&chosen, &max_native) && !boot_args.contains(&"-no_compat_check".to_string()) { boot_args.push("-no_compat_check".into()); }
-    if dgpu_ok { if hw.gpus.iter().any(|g| g.vendor == "10DE") { boot_args.push("-wegnoegpu".into()); } }
+    if version::gt(&chosen, &max_native) && keep_native_smbios { boot_args.push("revpatch=sbvmm".into()); }
+    // Unsupported dGPU handling:
+    //  - only iGPU usable → -wegnoegpu (disables every external GPU)
+    //  - a native dGPU is also present → disable just the bad card(s) via class-code spoof on its PCI path
+    let mut disabled_dgpus: Vec<String> = vec![];
+    if !dgpu_unsupported.is_empty() {
+        if !dgpu_ok && !dgpu_patched && igpu.is_some() { boot_args.push("-wegnoegpu".into()); }
+        else if dgpu_ok || dgpu_patched { disabled_dgpus = dgpu_unsupported.clone(); }
+    }
     if dgpu_ok { if let Some(rp) = &igpu_root_from { if version::ge(&chosen, rp) { boot_args.push("-wegnoigpu".into()); } } }
     plan.boot_args = boot_args;
 
@@ -426,12 +458,18 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
         m.insert("layout-id".into(), format!("{:02X}000000", l as u8));
         plan.device_properties.insert(path.clone(), m);
     }
+    for (path, id) in &spoofs { plan.device_properties.entry(path.clone()).or_default().insert("device-id".into(), id.clone()); }
+    for path in &disabled_dgpus {
+        // class-code FFFFFFFF: macOS won't match any driver → card ignored (Dortania "Disabling GPU" alternative to SSDT-GPU-DISABLE)
+        plan.device_properties.entry(path.clone()).or_default().insert("class-code".into(), "FFFFFFFF".into());
+        warnings.push(format!("Mos boʻlmagan videokarta oʻchirildi: {} (class-code spoof)", path));
+    }
 
     // -------- Security for root patches
     if !root.is_empty() {
         plan.secure_boot_model = "Disabled".into();
         plan.csr_active_config = "03080000".into();
-        warnings.push(format!("Root patch kerak ({}): SecureBootModel=Disabled, SIP qisman oʻchiq. macOS oʻrnatilgach Max EFI post-install bosqichida patch qoʻllanadi", root.join(", ")));
+        warnings.push(format!("Root patch kerak ({}): SecureBootModel=Disabled, SIP qisman oʻchiq. macOS oʻrnatilgach OpenCore Legacy Patcher'ning «Post-Install Root Patch» bosqichi kerak (AMFIPass, Broadcom uchun IOSkywalk — OCLP oʻzi qoʻshadi)", root.join(", ")));
     } else {
         plan.secure_boot_model = "Default".into();
         plan.csr_active_config = "00000000".into();
@@ -477,3 +515,48 @@ pub fn replan(hw: &HardwareProfile, rules: &Rules, target: &str) -> Result<Plan>
 }
 
 pub fn plan_json(p: &Plan) -> Value { json!(p) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn rules() -> Rules { Rules::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../rules"))).unwrap() }
+    fn hw(name: &str) -> HardwareProfile { serde_json::from_str(&std::fs::read_to_string(format!("{}/../tests/{}", env!("CARGO_MANIFEST_DIR"), name)).unwrap()).unwrap() }
+
+    #[test]
+    fn booter_key_spelling() {
+        let p = make_plan(&hw("haswell.json"), &rules(), Some("13")).unwrap();
+        assert!(p.booter_quirks.contains_key("EnableWriteUnprotector"));
+        assert!(!p.booter_quirks.contains_key("EnableWriteUnprotect"));
+    }
+    #[test]
+    fn native_amd_plus_nvidia_disables_only_nvidia() {
+        let p = make_plan(&hw("haswell_rx580_gtx1660.json"), &rules(), Some("13")).unwrap();
+        assert!(!p.boot_args.iter().any(|a| a == "-wegnoegpu"));
+        assert_eq!(p.device_properties.get("PciRoot(0x0)/Pci(0x1,0x1)/Pci(0x0,0x0)").and_then(|m| m.get("class-code")).map(String::as_str), Some("FFFFFFFF"));
+    }
+    #[test]
+    fn igpu_plus_nvidia_uses_wegnoegpu() {
+        let p = make_plan(&hw("haswell_igpu_gtx1660.json"), &rules(), Some("12")).unwrap();
+        assert!(p.boot_args.iter().any(|a| a == "-wegnoegpu"));
+    }
+    #[test]
+    fn haswell_monterey_spoofs_smbios() {
+        let p = make_plan(&hw("haswell.json"), &rules(), Some("12")).unwrap();
+        assert_ne!(p.smbios, "iMac15,1");
+    }
+    #[test]
+    fn coffee_uhd630_not_kaby_and_z390_quirks() {
+        let p = make_plan(&hw("coffee_z390.json"), &rules(), Some("13")).unwrap();
+        assert_eq!(p.device_properties.get("PciRoot(0x0)/Pci(0x2,0x0)").and_then(|m| m.get("AAPL,ig-platform-id")).map(String::as_str), Some("07009B3E"));
+        assert_eq!(p.booter_quirks.get("ProtectUefiServices"), Some(&Value::Bool(true)));
+        assert_eq!(p.booter_quirks.get("DevirtualiseMmio"), Some(&Value::Bool(true)));
+    }
+    #[test]
+    fn intel_wifi_kext_per_version() {
+        let r = rules();
+        let k13: Vec<String> = make_plan(&hw("haswell.json"), &r, Some("13")).unwrap().kexts.into_iter().map(|k| k.name).collect();
+        let k26: Vec<String> = make_plan(&hw("haswell.json"), &r, Some("26")).unwrap().kexts.into_iter().map(|k| k.name).collect();
+        assert!(k13.contains(&"AirportItlwm".into()));
+        assert!(k26.contains(&"itlwm".into()) && !k26.contains(&"AirportItlwm".into()));
+    }
+}

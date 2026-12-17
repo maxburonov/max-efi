@@ -1,50 +1,839 @@
 {
   "_comment": "GPU rules. Intel iGPU matched by PCI device id (vendor 8086). AMD/NVIDIA matched by device id ranges or family name. root_patch_from: first macOS version that needs OCLP-style root patching.",
   "intel_igpu": [
-    { "ids": ["0102", "0112", "0122", "0106", "0116", "0126"], "name": "Intel HD 2000/3000", "gen": "sandy", "max_native": "10.13", "root_patch_from": "11", "metal": false,
-      "desktop": { "AAPL,snb-platform-id": "10000300" }, "laptop": { "AAPL,snb-platform-id": "00000100" }, "headless": { "AAPL,snb-platform-id": "04000200" },
-      "notes": ["Metal yoʻq — macOS 11+ da faqat OCLP root patch bilan, Ventura+ da juda sekin. dGPU tavsiya"] },
-    { "ids": ["0152", "0162", "0156", "0166", "015A", "016A"], "name": "Intel HD 2500/4000", "gen": "ivy", "max_native": "12", "root_patch_from": "13", "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "07006201" }, "laptop": { "AAPL,ig-platform-id": "03006601" }, "headless": { "AAPL,ig-platform-id": "07006201" },
-      "notes": ["macOS 13+ root patch (Ivy Bridge iGPU)"] },
-    { "ids": ["0412", "0416", "0402", "0406", "0A16", "0A26", "0A2E", "0D26", "0422", "0426"], "name": "Intel HD 4400/4600/5000/Iris", "gen": "haswell", "max_native": "12", "root_patch_from": "13", "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "0300220D" }, "laptop": { "AAPL,ig-platform-id": "0600260A" }, "headless": { "AAPL,ig-platform-id": "04001204" },
-      "notes": ["macOS 13+ root patch (Haswell iGPU)"] },
-    { "ids": ["1612", "1616", "161E", "1626", "162B", "1622", "1606"], "name": "Intel HD 5500/6000/Iris 6100", "gen": "broadwell", "max_native": "12", "root_patch_from": "13", "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "07002216" }, "laptop": { "AAPL,ig-platform-id": "06002616" }, "headless": { "AAPL,ig-platform-id": "07002216" },
-      "notes": ["macOS 13+ root patch (Broadwell iGPU)"] },
-    { "ids": ["1912", "1916", "191B", "1926", "1927", "1932", "193B", "191E", "1902", "1906"], "name": "Intel HD 510/530/Iris 540/550", "gen": "skylake", "max_native": "12", "root_patch_from": "13", "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "00001219" }, "laptop": { "AAPL,ig-platform-id": "00001619" }, "headless": { "AAPL,ig-platform-id": "01001219" },
-      "notes": ["macOS 13+ root patch (Skylake iGPU) yoki Kaby Lake framebuffer spoof (device-id 16590000 + ig-platform-id 00001259) — Ventura'da spoof bilan native"] },
-    { "ids": ["5912", "5916", "591B", "5926", "5927", "591E", "5917", "5902", "5906", "591C", "3E92"], "name": "Intel HD 610/620/630/Iris 640/650", "gen": "kabylake", "max_native": "13", "root_patch_from": "14", "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "00001259" }, "laptop": { "AAPL,ig-platform-id": "00001B59" }, "headless": { "AAPL,ig-platform-id": "03001259" },
-      "notes": ["macOS 14+ root patch (Kaby Lake iGPU)"] },
-    { "ids": ["3E92", "3E91", "3E98", "3E9B", "3EA5", "3EA0", "3E96", "3E93"], "name": "Intel UHD 630 (Coffee Lake)", "gen": "coffeelake", "max_native": "26", "root_patch_from": null, "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "07009B3E" }, "laptop": { "AAPL,ig-platform-id": "0000A53E" }, "headless": { "AAPL,ig-platform-id": "0300913E" },
-      "notes": [] },
-    { "ids": ["9BC5", "9BC8", "9BC4", "9BCA", "9BE6", "9BF6", "9BA4", "9BA8", "9BA5"], "name": "Intel UHD 630 (Comet Lake)", "gen": "cometlake", "max_native": "26", "root_patch_from": null, "metal": true,
-      "desktop": { "AAPL,ig-platform-id": "07009B3E", "device-id": "9B3E0000" }, "laptop": { "AAPL,ig-platform-id": "0000A53E" }, "headless": { "AAPL,ig-platform-id": "0300913E", "device-id": "9B3E0000" },
-      "notes": ["Comet Lake iGPU: Coffee Lake framebuffer sifatida (device-id 9B3E)"] },
-    { "ids": ["8A52", "8A5A", "8A51", "8A56", "9A49", "9A40", "9A78", "46A6", "4680", "4690", "4692", "4693", "4626", "46A0", "A780", "A788", "A7A0"], "name": "Intel Iris Xe / UHD 7xx (Ice/Tiger/Alder Lake)", "gen": "unsupported", "max_native": null, "root_patch_from": null, "metal": true, "unsupported": true,
-      "notes": ["macOS'da umuman qoʻllab-quvvatlanmaydi. Ice Lake (8A5x) faqat laptop va tajribaviy. dGPU shart"] }
+    {
+      "ids": [
+        "0102",
+        "0112",
+        "0122",
+        "0106",
+        "0116",
+        "0126"
+      ],
+      "name": "Intel HD 2000/3000",
+      "gen": "sandy",
+      "max_native": "10.13",
+      "root_patch_from": "10.14",
+      "metal": false,
+      "desktop": {
+        "AAPL,snb-platform-id": "10000300"
+      },
+      "laptop": {
+        "AAPL,snb-platform-id": "00000100"
+      },
+      "headless": {
+        "AAPL,snb-platform-id": "00000500"
+      },
+      "notes": [
+        "Metal yoʻq — macOS 11+ da faqat OCLP root patch bilan, Ventura+ da juda sekin. dGPU tavsiya"
+      ]
+    },
+    {
+      "ids": [
+        "0152",
+        "0162",
+        "0156",
+        "0166",
+        "015A",
+        "016A"
+      ],
+      "name": "Intel HD 2500/4000",
+      "gen": "ivy",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "0A006601"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "03006601"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "07006201"
+      },
+      "notes": [
+        "macOS 13+ root patch (Ivy Bridge iGPU)"
+      ]
+    },
+    {
+      "ids": [
+        "0412",
+        "0416",
+        "0402",
+        "0406",
+        "0A16",
+        "0A26",
+        "0A2E",
+        "0D26",
+        "0422",
+        "0426"
+      ],
+      "name": "Intel HD 4400/4600/5000/Iris",
+      "gen": "haswell",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "0300220D"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "0600260A"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "04001204"
+      },
+      "notes": [
+        "macOS 13+ root patch (Haswell iGPU)"
+      ]
+    },
+    {
+      "ids": [
+        "1612",
+        "1616",
+        "161E",
+        "1626",
+        "162B",
+        "1622",
+        "1606"
+      ],
+      "name": "Intel HD 5500/6000/Iris 6100",
+      "gen": "broadwell",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "07002216"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "06002616"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "07002216"
+      },
+      "notes": [
+        "macOS 13+ root patch (Broadwell iGPU)"
+      ]
+    },
+    {
+      "ids": [
+        "1912",
+        "1916",
+        "191B",
+        "1926",
+        "1927",
+        "1932",
+        "193B",
+        "191E",
+        "1902",
+        "1906"
+      ],
+      "name": "Intel HD 510/530/Iris 540/550",
+      "gen": "skylake",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "00001219"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "00001619"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "01001219"
+      },
+      "notes": [
+        "macOS 13+ root patch (Skylake iGPU) yoki Kaby Lake framebuffer spoof (device-id 16590000 + ig-platform-id 00001259) — Ventura'da spoof bilan native"
+      ]
+    },
+    {
+      "ids": [
+        "5912",
+        "5916",
+        "591B",
+        "5926",
+        "5927",
+        "591E",
+        "5917",
+        "5902",
+        "5906",
+        "591C"
+      ],
+      "name": "Intel HD 610/620/630/Iris 640/650",
+      "gen": "kabylake",
+      "max_native": "13",
+      "root_patch_from": "14",
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "00001259"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "00001B59"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "03001259"
+      },
+      "notes": [
+        "macOS 14+ root patch (Kaby Lake iGPU)"
+      ]
+    },
+    {
+      "ids": [
+        "3E92",
+        "3E91",
+        "3E98",
+        "3E9B",
+        "3EA5",
+        "3EA0",
+        "3E96",
+        "3E93"
+      ],
+      "name": "Intel UHD 630 (Coffee Lake)",
+      "gen": "coffeelake",
+      "max_native": "26",
+      "root_patch_from": null,
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "07009B3E"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "0000A53E"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "0300913E"
+      },
+      "notes": []
+    },
+    {
+      "ids": [
+        "9BC5",
+        "9BC8",
+        "9BC4",
+        "9BCA",
+        "9BE6",
+        "9BF6",
+        "9BA4",
+        "9BA8",
+        "9BA5"
+      ],
+      "name": "Intel UHD 630 (Comet Lake)",
+      "gen": "cometlake",
+      "max_native": "26",
+      "root_patch_from": null,
+      "metal": true,
+      "desktop": {
+        "AAPL,ig-platform-id": "07009B3E"
+      },
+      "laptop": {
+        "AAPL,ig-platform-id": "0000A53E"
+      },
+      "headless": {
+        "AAPL,ig-platform-id": "0300C89B"
+      },
+      "notes": [
+        "Comet Lake iGPU: Coffee Lake framebuffer (desktop 07009B3E, headless 0300C89B)"
+      ]
+    },
+    {
+      "ids": [
+        "8A52",
+        "8A5A",
+        "8A51",
+        "8A56",
+        "9A49",
+        "9A40",
+        "9A78",
+        "46A6",
+        "4680",
+        "4690",
+        "4692",
+        "4693",
+        "4626",
+        "46A0",
+        "A780",
+        "A788",
+        "A7A0"
+      ],
+      "name": "Intel Iris Xe / UHD 7xx (Ice/Tiger/Alder Lake)",
+      "gen": "unsupported",
+      "max_native": null,
+      "root_patch_from": null,
+      "metal": true,
+      "unsupported": true,
+      "notes": [
+        "macOS'da umuman qoʻllab-quvvatlanmaydi. Ice Lake (8A5x) faqat laptop va tajribaviy. dGPU shart"
+      ]
+    }
   ],
   "amd": [
-    { "families": ["Polaris"], "device_ids": ["67DF", "67EF", "67FF", "6FDF", "67C0", "67D0", "6981", "6987", "699F", "698F", "6995", "67E8", "67E0"], "name": "AMD Polaris (RX 460/470/480/550/560/570/580/590)", "max_native": "26", "kext": null, "root_patch_from": null,
-      "props": {}, "notes": ["Native, eng yaxshi tanlov"] },
-    { "families": ["Vega10"], "device_ids": ["687F", "6863", "6867", "686C"], "name": "AMD Vega 56/64/FE", "max_native": "26", "root_patch_from": null, "props": {}, "notes": ["Native"] },
-    { "families": ["Vega20"], "device_ids": ["66AF", "66A0", "66A1", "66A2", "66A3", "66A7"], "name": "AMD Radeon VII", "max_native": "26", "root_patch_from": null, "props": {}, "notes": ["Native"] },
-    { "families": ["Navi10"], "device_ids": ["7310", "7312", "731F", "7319", "731A", "731B", "731E", "7340", "7341", "7347", "734F", "7360", "7362"], "name": "AMD Navi 10/14 (RX 5500/5600/5700)", "max_native": "26", "root_patch_from": null,
-      "boot_args": ["agdpmod=pikera"], "props": {}, "notes": ["boot-arg agdpmod=pikera kerak"] },
-    { "families": ["Navi21"], "device_ids": ["73BF", "73A5", "73AF", "73A3", "73AB", "73A1", "73AE", "73DF", "73E3", "73E1", "73FF", "73EF", "73FF", "7421", "7422", "7423", "7424", "743F"], "name": "AMD Navi 21/22/23 (RX 6600–6950 XT)", "max_native": "26", "root_patch_from": null,
-      "boot_args": ["agdpmod=pikera"], "props": {}, "notes": ["RX 6600/6650 XT: macOS 12.1+. boot-arg agdpmod=pikera. RX 6500/6400 ishlamaydi"] },
-    { "families": ["Navi3x"], "device_ids": ["744C", "7448", "745E", "7470", "747E", "7480", "7483", "7489", "7490"], "name": "AMD RX 7000 (RDNA 3)", "unsupported": true, "notes": ["macOS'da ishlamaydi"] },
-    { "families": ["GCN1"], "device_ids": ["6798", "679A", "6818", "6819", "6810", "6811", "679E"], "name": "AMD HD 7000 / R9 270/280 (GCN 1)", "max_native": "12", "root_patch_from": "13", "props": {}, "notes": ["macOS 13+ root patch (GCN 1), Metal bor"] },
-    { "families": ["GCN2"], "device_ids": ["665C", "665D", "67B0", "67B1", "67A0", "67A1"], "name": "AMD R9 290/390, R7 260 (GCN 2)", "max_native": "12", "root_patch_from": "13", "props": {}, "notes": ["macOS 13+ root patch"] },
-    { "families": ["GCN3"], "device_ids": ["7300", "6939", "6938", "6900", "6920", "6921", "6929", "692B"], "name": "AMD R9 380/Fury, R9 M (GCN 3)", "max_native": "12", "root_patch_from": "13", "props": {}, "notes": ["macOS 13+ root patch"] }
+    {
+      "families": [
+        "Polaris"
+      ],
+      "device_ids": [
+        "67DF",
+        "67EF",
+        "67FF",
+        "6FDF",
+        "67C0",
+        "67D0",
+        "67E8",
+        "67E0"
+      ],
+      "name": "AMD Polaris (RX 460/470/480/550/560/570/580/590)",
+      "max_native": "26",
+      "kext": null,
+      "root_patch_from": null,
+      "props": {},
+      "notes": [
+        "Native, eng yaxshi tanlov"
+      ]
+    },
+    {
+      "families": [
+        "Vega10"
+      ],
+      "device_ids": [
+        "687F",
+        "6863",
+        "6867",
+        "686C"
+      ],
+      "name": "AMD Vega 56/64/FE",
+      "max_native": "26",
+      "root_patch_from": null,
+      "props": {},
+      "notes": [
+        "Native"
+      ]
+    },
+    {
+      "families": [
+        "Vega20"
+      ],
+      "device_ids": [
+        "66AF",
+        "66A0",
+        "66A1",
+        "66A2",
+        "66A3",
+        "66A7"
+      ],
+      "name": "AMD Radeon VII",
+      "max_native": "26",
+      "root_patch_from": null,
+      "props": {},
+      "notes": [
+        "Native"
+      ]
+    },
+    {
+      "families": [
+        "Navi10"
+      ],
+      "device_ids": [
+        "7310",
+        "7312",
+        "731F",
+        "7319",
+        "731A",
+        "731B",
+        "731E",
+        "7340",
+        "7341",
+        "7347",
+        "734F",
+        "7360",
+        "7362"
+      ],
+      "name": "AMD Navi 10/14 (RX 5500/5600/5700)",
+      "max_native": "26",
+      "root_patch_from": null,
+      "boot_args": [
+        "agdpmod=pikera"
+      ],
+      "props": {},
+      "notes": [
+        "boot-arg agdpmod=pikera kerak"
+      ]
+    },
+    {
+      "families": [
+        "Navi21"
+      ],
+      "device_ids": [
+        "73BF",
+        "73A5",
+        "73AF",
+        "73A3",
+        "73AB",
+        "73A1",
+        "73AE",
+        "73DF",
+        "73E3",
+        "73E1",
+        "73FF",
+        "73EF"
+      ],
+      "name": "AMD Navi 21/22/23 (RX 6600–6950 XT)",
+      "max_native": "26",
+      "root_patch_from": null,
+      "boot_args": [
+        "agdpmod=pikera"
+      ],
+      "props": {},
+      "notes": [
+        "RX 6600/6650 XT: macOS 12.1+. boot-arg agdpmod=pikera. RX 6500/6400 ishlamaydi"
+      ]
+    },
+    {
+      "families": [
+        "Navi3x"
+      ],
+      "device_ids": [
+        "744C",
+        "7448",
+        "745E",
+        "7470",
+        "747E",
+        "7480",
+        "7483",
+        "7489",
+        "7490"
+      ],
+      "name": "AMD RX 7000 (RDNA 3)",
+      "unsupported": true,
+      "notes": [
+        "macOS'da ishlamaydi"
+      ]
+    },
+    {
+      "families": [
+        "GCN1"
+      ],
+      "device_ids": [
+        "6798",
+        "679A",
+        "6818",
+        "6819",
+        "6810",
+        "6811",
+        "679E"
+      ],
+      "name": "AMD HD 7000 / R9 270/280 (GCN 1)",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "props": {},
+      "notes": [
+        "macOS 13+ root patch (GCN 1), Metal bor"
+      ]
+    },
+    {
+      "families": [
+        "GCN2"
+      ],
+      "device_ids": [
+        "665C",
+        "665D",
+        "67B0",
+        "67B1",
+        "67A0",
+        "67A1"
+      ],
+      "name": "AMD R9 290/390, R7 260 (GCN 2)",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "props": {},
+      "notes": [
+        "macOS 13+ root patch"
+      ]
+    },
+    {
+      "families": [
+        "GCN3"
+      ],
+      "device_ids": [
+        "7300",
+        "6939",
+        "6938",
+        "6900",
+        "6920",
+        "6921",
+        "6929",
+        "692B"
+      ],
+      "name": "AMD R9 380/Fury, R9 M (GCN 3)",
+      "max_native": "12",
+      "root_patch_from": "13",
+      "props": {},
+      "notes": [
+        "macOS 13+ root patch"
+      ]
+    },
+    {
+      "families": [
+        "Lexa"
+      ],
+      "device_ids": [
+        "699F",
+        "6981",
+        "6987",
+        "698F",
+        "6995"
+      ],
+      "name": "AMD Lexa (RX 550/540, WX 2100/3100)",
+      "max_native": "26",
+      "root_patch_from": null,
+      "spoof_device_id": "FF670000",
+      "props": {},
+      "notes": [
+        "Native emas: device-id FF670000 spoof bilan Polaris sifatida ishlaydi (avtomatik qoʻshiladi)"
+      ]
+    },
+    {
+      "families": [
+        "Navi24"
+      ],
+      "device_ids": [
+        "7421",
+        "7422",
+        "7423",
+        "7424",
+        "743F"
+      ],
+      "name": "AMD Navi 24 (RX 6400/6500)",
+      "unsupported": true,
+      "notes": [
+        "macOS'da driver yoʻq"
+      ]
+    }
   ],
   "nvidia": [
-    { "families": ["Kepler"], "device_ids": ["1180", "1183", "1184", "1185", "1187", "1188", "1189", "118A", "1189", "11A0", "11A1", "11A2", "11A3", "11A7", "11B4", "11B6", "11B7", "11B8", "11BA", "11BC", "11BD", "11BE", "11C0", "11C2", "11C3", "11C4", "11C6", "11C8", "11E0", "11E1", "11E2", "11E3", "11FA", "11FC", "1280", "1281", "1282", "1284", "1286", "1287", "1288", "1289", "128B", "1290", "1291", "1292", "1293", "1295", "1296", "1298", "1299", "129A", "12B9", "12BA", "0FC0", "0FC1", "0FC2", "0FC6", "0FC8", "0FC9", "0FCD", "0FCE", "0FD1", "0FD2", "0FD3", "0FD4", "0FD5", "0FD8", "0FD9", "0FDF", "0FE0", "0FE1", "0FE2", "0FE3", "0FE4", "0FE9", "0FEA", "0FEC", "0FED", "0FEE", "0FEF", "0FF2", "0FF3", "0FF6", "0FF8", "0FF9", "0FFA", "0FFB", "0FFC", "0FFD", "0FFE", "0FFF", "1001", "1004", "1005", "1007", "1008", "100A", "100C", "1021", "1022", "1023", "1024", "1026", "1027", "1028", "1029", "102A", "102D", "103A", "103C", "1040", "1042", "1048", "1049", "104A", "104B", "104C", "1050", "1051", "1052", "1054", "1055", "1056", "1057", "1058", "1059", "105A", "105B", "107C", "107D"], "name": "NVIDIA Kepler (GTX 600/700)", "max_native": "11", "root_patch_from": "12", "props": {}, "notes": ["Big Sur'gacha native, macOS 12+ root patch (OCLP) — Ventura+ sekin"] },
-    { "families": ["Maxwell", "Pascal"], "device_ids": ["1380", "1381", "1382", "1390", "1391", "1392", "1393", "1398", "1399", "139A", "139B", "139C", "139D", "13B0", "13B1", "13B2", "13B3", "13B4", "13B6", "13B9", "13BA", "13BB", "13BC", "13C0", "13C2", "13D7", "13D8", "13D9", "13DA", "13F0", "13F1", "13F2", "13F3", "13F8", "13F9", "13FA", "13FB", "1401", "1402", "1406", "1407", "1427", "1430", "1431", "1436", "17C2", "17C8", "17F0", "17F1", "17FD", "1B00", "1B02", "1B06", "1B30", "1B38", "1B80", "1B81", "1B82", "1B83", "1B84", "1B87", "1BA0", "1BA1", "1BA2", "1BB0", "1BB1", "1BB3", "1BB4", "1BB5", "1BB6", "1BB7", "1BB8", "1BB9", "1BBB", "1BC7", "1BE0", "1BE1", "1C02", "1C03", "1C04", "1C06", "1C07", "1C09", "1C20", "1C21", "1C22", "1C23", "1C30", "1C31", "1C35", "1C60", "1C61", "1C62", "1C81", "1C82", "1C83", "1C8C", "1C8D", "1C8F", "1C90", "1C91", "1C92", "1C94", "1C96", "1CB1", "1CB2", "1CB3", "1CB6", "1CBA", "1CBB", "1CBC", "1CBD", "1CFA", "1CFB", "1D01", "1D02", "1D10", "1D11", "1D12", "1D13", "1D16", "1D33", "1D34", "1D52", "1D81", "1DB1", "1DB3", "1DB4", "1DB5", "1DB6", "1DB7", "1DB8", "1DBA", "1DBE", "1DF0", "1DF2", "1DF5", "1DF6"], "name": "NVIDIA Maxwell/Pascal (GTX 900/1000)", "max_native": "10.13", "root_patch_from": null, "unsupported": true, "notes": ["Faqat High Sierra (web driver). Catalina+ ishlamaydi — dGPU'ni almashtiring yoki iGPU ishlating"] },
-    { "families": ["Turing", "Ampere", "Ada", "Blackwell"], "prefix": ["1E", "1F", "20", "21", "22", "24", "25", "26", "27", "28", "2B", "2C", "2D", "2F"], "name": "NVIDIA RTX / GTX 16", "unsupported": true, "notes": ["macOS'da umuman ishlamaydi. iGPU yoki AMD kartaga oʻting"] }
+    {
+      "families": [
+        "Kepler"
+      ],
+      "device_ids": [
+        "1180",
+        "1183",
+        "1184",
+        "1185",
+        "1187",
+        "1188",
+        "1189",
+        "118A",
+        "1189",
+        "11A0",
+        "11A1",
+        "11A2",
+        "11A3",
+        "11A7",
+        "11B4",
+        "11B6",
+        "11B7",
+        "11B8",
+        "11BA",
+        "11BC",
+        "11BD",
+        "11BE",
+        "11C0",
+        "11C2",
+        "11C3",
+        "11C4",
+        "11C6",
+        "11C8",
+        "11E0",
+        "11E1",
+        "11E2",
+        "11E3",
+        "11FA",
+        "11FC",
+        "1280",
+        "1281",
+        "1282",
+        "1284",
+        "1286",
+        "1287",
+        "1288",
+        "1289",
+        "128B",
+        "1290",
+        "1291",
+        "1292",
+        "1293",
+        "1295",
+        "1296",
+        "1298",
+        "1299",
+        "129A",
+        "12B9",
+        "12BA",
+        "0FC0",
+        "0FC1",
+        "0FC2",
+        "0FC6",
+        "0FC8",
+        "0FC9",
+        "0FCD",
+        "0FCE",
+        "0FD1",
+        "0FD2",
+        "0FD3",
+        "0FD4",
+        "0FD5",
+        "0FD8",
+        "0FD9",
+        "0FDF",
+        "0FE0",
+        "0FE1",
+        "0FE2",
+        "0FE3",
+        "0FE4",
+        "0FE9",
+        "0FEA",
+        "0FEC",
+        "0FED",
+        "0FEE",
+        "0FEF",
+        "0FF2",
+        "0FF3",
+        "0FF6",
+        "0FF8",
+        "0FF9",
+        "0FFA",
+        "0FFB",
+        "0FFC",
+        "0FFD",
+        "0FFE",
+        "0FFF",
+        "1001",
+        "1004",
+        "1005",
+        "1007",
+        "1008",
+        "100A",
+        "100C",
+        "1021",
+        "1022",
+        "1023",
+        "1024",
+        "1026",
+        "1027",
+        "1028",
+        "1029",
+        "102A",
+        "102D",
+        "103A",
+        "103C",
+        "1040",
+        "1042",
+        "1048",
+        "1049",
+        "104A",
+        "104B",
+        "104C",
+        "1050",
+        "1051",
+        "1052",
+        "1054",
+        "1055",
+        "1056",
+        "1057",
+        "1058",
+        "1059",
+        "105A",
+        "105B",
+        "107C",
+        "107D"
+      ],
+      "name": "NVIDIA Kepler (GTX 600/700)",
+      "max_native": "11",
+      "root_patch_from": "12",
+      "props": {},
+      "notes": [
+        "Big Sur'gacha native, macOS 12+ root patch (OCLP) — Ventura+ sekin"
+      ]
+    },
+    {
+      "families": [
+        "Maxwell",
+        "Pascal"
+      ],
+      "device_ids": [
+        "1380",
+        "1381",
+        "1382",
+        "1390",
+        "1391",
+        "1392",
+        "1393",
+        "1398",
+        "1399",
+        "139A",
+        "139B",
+        "139C",
+        "139D",
+        "13B0",
+        "13B1",
+        "13B2",
+        "13B3",
+        "13B4",
+        "13B6",
+        "13B9",
+        "13BA",
+        "13BB",
+        "13BC",
+        "13C0",
+        "13C2",
+        "13D7",
+        "13D8",
+        "13D9",
+        "13DA",
+        "13F0",
+        "13F1",
+        "13F2",
+        "13F3",
+        "13F8",
+        "13F9",
+        "13FA",
+        "13FB",
+        "1401",
+        "1402",
+        "1406",
+        "1407",
+        "1427",
+        "1430",
+        "1431",
+        "1436",
+        "17C2",
+        "17C8",
+        "17F0",
+        "17F1",
+        "17FD",
+        "1B00",
+        "1B02",
+        "1B06",
+        "1B30",
+        "1B38",
+        "1B80",
+        "1B81",
+        "1B82",
+        "1B83",
+        "1B84",
+        "1B87",
+        "1BA0",
+        "1BA1",
+        "1BA2",
+        "1BB0",
+        "1BB1",
+        "1BB3",
+        "1BB4",
+        "1BB5",
+        "1BB6",
+        "1BB7",
+        "1BB8",
+        "1BB9",
+        "1BBB",
+        "1BC7",
+        "1BE0",
+        "1BE1",
+        "1C02",
+        "1C03",
+        "1C04",
+        "1C06",
+        "1C07",
+        "1C09",
+        "1C20",
+        "1C21",
+        "1C22",
+        "1C23",
+        "1C30",
+        "1C31",
+        "1C35",
+        "1C60",
+        "1C61",
+        "1C62",
+        "1C81",
+        "1C82",
+        "1C83",
+        "1C8C",
+        "1C8D",
+        "1C8F",
+        "1C90",
+        "1C91",
+        "1C92",
+        "1C94",
+        "1C96",
+        "1CB1",
+        "1CB2",
+        "1CB3",
+        "1CB6",
+        "1CBA",
+        "1CBB",
+        "1CBC",
+        "1CBD",
+        "1CFA",
+        "1CFB",
+        "1D01",
+        "1D02",
+        "1D10",
+        "1D11",
+        "1D12",
+        "1D13",
+        "1D16",
+        "1D33",
+        "1D34",
+        "1D52",
+        "1D81",
+        "1DB1",
+        "1DB3",
+        "1DB4",
+        "1DB5",
+        "1DB6",
+        "1DB7",
+        "1DB8",
+        "1DBA",
+        "1DBE",
+        "1DF0",
+        "1DF2",
+        "1DF5",
+        "1DF6"
+      ],
+      "name": "NVIDIA Maxwell/Pascal (GTX 900/1000)",
+      "max_native": "10.13",
+      "root_patch_from": null,
+      "unsupported": true,
+      "notes": [
+        "Faqat High Sierra (web driver). Catalina+ ishlamaydi — dGPU'ni almashtiring yoki iGPU ishlating"
+      ]
+    },
+    {
+      "families": [
+        "Turing",
+        "Ampere",
+        "Ada",
+        "Blackwell"
+      ],
+      "prefix": [
+        "1E",
+        "1F",
+        "20",
+        "21",
+        "22",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "2B",
+        "2C",
+        "2D",
+        "2F"
+      ],
+      "name": "NVIDIA RTX / GTX 16",
+      "unsupported": true,
+      "notes": [
+        "macOS'da umuman ishlamaydi. iGPU yoki AMD kartaga oʻting"
+      ]
+    }
   ]
 }

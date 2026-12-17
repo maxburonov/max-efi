@@ -36,11 +36,15 @@ pub struct PciDevice {
     pub subsys_device: String,
     pub class: String, // "0300" display, "0403" audio, "0200" ethernet, "0280" wifi
     pub name: String,
+    /// Full OpenCore DevicePath through bridges, e.g. PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0). Empty = unknown.
+    #[serde(default)]
+    pub path: String,
 }
 
 impl PciDevice {
     /// OpenCore DevicePath, e.g. PciRoot(0x0)/Pci(0x1f,0x3)
     pub fn device_path(&self) -> String {
+        if !self.path.is_empty() { return self.path.clone(); }
         let parts: Vec<&str> = self.addr.split(|c| c == ':' || c == '.').collect();
         if parts.len() == 3 {
             let dev = u32::from_str_radix(parts[1], 16).unwrap_or(0);

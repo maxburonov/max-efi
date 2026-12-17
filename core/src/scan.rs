@@ -94,7 +94,8 @@ fn scan_linux() -> Result<HardwareProfile> {
             let class_raw = read(&format!("{}/class", dir.display())); // 0x030000
             let class = class_raw.trim_start_matches("0x").chars().take(4).collect::<String>().to_uppercase();
             let name = names.get(&addr).cloned().unwrap_or_default();
-            let d = PciDevice { addr, vendor, device, subsys_vendor: sv, subsys_device: sd, class, name };
+            let path = sysfs_devpath(&dir);
+            let d = PciDevice { addr, vendor, device, subsys_vendor: sv, subsys_device: sd, class, name, path };
             match d.class.as_str() {
                 "0300" | "0380" | "0302" => p.gpus.push(d.clone()),
                 "0403" => p.audio_controllers.push(d.clone()),
@@ -186,6 +187,30 @@ fn scan_linux() -> Result<HardwareProfile> {
     }
     p.nics.sort_by(|a, b| a.iface.cmp(&b.iface));
     Ok(p)
+}
+
+/// /sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0 → PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)
+fn sysfs_devpath(dir: &std::path::Path) -> String {
+    let real = match fs::canonicalize(dir) { Ok(r) => r, Err(_) => return String::new() };
+    let mut root = 0u32;
+    let mut out = String::new();
+    for comp in real.components() {
+        let c = comp.as_os_str().to_string_lossy();
+        if let Some(r) = c.strip_prefix("pci") {
+            // pci0000:00 → root bus 00
+            if let Some(bus) = r.split(':').nth(1) { root = u32::from_str_radix(bus, 16).unwrap_or(0); }
+            out = format!("PciRoot(0x{:x})", root);
+            continue;
+        }
+        // 0000:01:00.0
+        let parts: Vec<&str> = c.split(|ch| ch == ':' || ch == '.').collect();
+        if parts.len() == 4 && parts[0].len() == 4 && !out.is_empty() {
+            let dev = u32::from_str_radix(parts[2], 16).unwrap_or(0);
+            let func = u32::from_str_radix(parts[3], 16).unwrap_or(0);
+            out.push_str(&format!("/Pci(0x{:x},0x{:x})", dev, func));
+        }
+    }
+    out
 }
 
 fn hex4(s: &str) -> String {

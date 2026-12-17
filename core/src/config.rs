@@ -121,7 +121,7 @@ pub fn generate(sample: &Path, input: &ConfigInput, out: &Path) -> Result<()> {
         b.insert("Patch".into(), Value::Array(vec![]));
         let q = dict_mut(b, &["Quirks"]);
         set_bools(q, &p.booter_quirks);
-        q.insert("DevirtualiseMmio".into(), Value::Boolean(false));
+        if !q.contains_key("DevirtualiseMmio") { q.insert("DevirtualiseMmio".into(), Value::Boolean(false)); }
         q.insert("DisableSingleUser".into(), Value::Boolean(false));
         q.insert("DisableVariableWrite".into(), Value::Boolean(false));
         q.insert("DiscardHibernateMap".into(), Value::Boolean(false));

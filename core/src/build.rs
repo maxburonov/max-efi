@@ -59,14 +59,15 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
     fs::copy(x64.join("BOOT/BOOTx64.efi"), efi.join("BOOT/BOOTx64.efi"))?;
     fs::copy(x64.join("OC/OpenCore.efi"), oc.join("OpenCore.efi"))?;
     let mut drivers: Vec<String> = crate::rules::strs(&rules.kexts["drivers"]["always"]);
-    drivers.push(rules.kexts["drivers"]["hfs"].as_str().unwrap_or("HfsPlus.efi").into());
+    let hfs_name: String = if plan.cpu_gen == "sandy" { rules.kexts["drivers"]["hfs_legacy"].as_str().unwrap_or("HfsPlusLegacy.efi").into() } else { rules.kexts["drivers"]["hfs"].as_str().unwrap_or("HfsPlus.efi").into() };
+    drivers.push(hfs_name.clone());
     if plan.legacy_bios { for d in crate::rules::strs(&rules.kexts["drivers"]["legacy_bios"]) { drivers.push(d); } }
     if plan.cpu_gen == "sandy" || plan.cpu_gen == "ivy" { for d in crate::rules::strs(&rules.kexts["drivers"]["sandy_ivy_firmware"]) { drivers.push(d); } }
     let mut final_drivers = vec![];
     for d in &drivers {
         let src = x64.join("OC/Drivers").join(d);
         if src.exists() { fs::copy(&src, oc.join("Drivers").join(d))?; final_drivers.push(d.clone()); continue; }
-        if d == "HfsPlus.efi" { continue; } // from OcBinaryData below
+        if d.starts_with("HfsPlus") { continue; } // from OcBinaryData below
         log_lines.push(format!("! driver yoʻq: {}", d));
     }
     let tools = crate::rules::strs(&rules.kexts["tools"]);
@@ -82,8 +83,8 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
     let ob_zip = f.raw(rules.kexts["ocbinary"]["zip"].as_str().unwrap(), "OcBinaryData-master.zip")?;
     let ob_dir = fetch::unzip(&ob_zip, &cache.join("x").join("OcBinaryData"))?;
     let ob = ob_dir.join("OcBinaryData-master");
-    let hfs = ob.join("Drivers/HfsPlus.efi");
-    if hfs.exists() { fs::copy(&hfs, oc.join("Drivers/HfsPlus.efi"))?; if !final_drivers.contains(&"HfsPlus.efi".to_string()) { final_drivers.push("HfsPlus.efi".into()); } }
+    let hfs = ob.join("Drivers").join(&hfs_name);
+    if hfs.exists() { fs::copy(&hfs, oc.join("Drivers").join(&hfs_name))?; if !final_drivers.contains(&hfs_name) { final_drivers.push(hfs_name.clone()); } }
     if ob.join("Resources").exists() { fetch::copy_dir(&ob.join("Resources"), &oc.join("Resources"))?; }
 
     // 3. Kexts
@@ -117,6 +118,18 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
         let dst = oc.join("Kexts").join(&bundle);
         fetch::copy_dir(&found, &dst)?;
         kext_entries.push(entry_for(&dst, &bundle, &k.reason, &plan.macos, &rule));
+        // OpenCore does not auto-load Contents/PlugIns — add each plugin after its parent
+        let has_i2c = plan.kexts.iter().any(|x| x.enabled && x.name == "VoodooI2C");
+        if let Ok(rd) = fs::read_dir(dst.join("Contents/PlugIns")) {
+            let mut plugs: Vec<_> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".kext")).collect();
+            plugs.sort_by_key(|n| if n.starts_with("VoodooInput") || n.starts_with("VoodooGPIO") || n.starts_with("VoodooI2CServices") { 0 } else { 1 });
+            for pl in plugs {
+                if k.name == "VoodooPS2Controller" && pl == "VoodooInput.kext" && has_i2c { continue; } // only one VoodooInput
+                if k.name == "AirportBrcmFixup" { continue; } // AirPortBrcmNIC_Injector handled by its own rule
+                let pb = format!("{}/Contents/PlugIns/{}", bundle, pl);
+                kext_entries.push(entry_for(&dst.join("Contents/PlugIns").join(&pl), &pb, &format!("{} plugin", k.name), &plan.macos, &rule));
+            }
+        }
         kext_versions.push((k.name.clone(), tag));
     }
 
@@ -163,14 +176,12 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
             #[cfg(unix)]
             { use std::os::unix::fs::PermissionsExt; let _ = fs::set_permissions(&b, fs::Permissions::from_mode(0o755)); }
             match std::process::Command::new(&b).arg(oc.join("config.plist")).output() {
-                Ok(o) => { let s = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)); (s.clone(), o.status.success() && !s.contains("Completed validating") || s.contains("No issues found")) }
+                Ok(o) => { let s = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)); (s, o.status.success()) }
                 Err(e) => (format!("ocvalidate ishga tushmadi: {}", e), false),
             }
         }
         None => ("ocvalidate topilmadi".into(), false),
     };
-    // ocvalidate prints "Completed validating ... No issues found." on success
-    let ocv_ok = ocv_ok || ocv_out.contains("No issues found");
 
     // 9. Report
     say!("Hisobot…");
