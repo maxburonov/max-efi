@@ -4,7 +4,7 @@
 # Bo'limlar: EFI (avto, grub + OpenCore) · MAXBOOT 3 GB FAT32 · DATA exFAT (qolgan) · Install macOS N × 16 GB JHFS+
 set -euo pipefail
 DISK="${1:?disk kerak, masalan /dev/disk4}"; LIVE="${2:?maxboot-live papkasi (CI artefakti)}"; NMAC="${3:-2}"
-[ -f "$LIVE/live/out/maxboot.squashfs" ] || [ -f "$LIVE/maxboot.squashfs" ] || { echo "maxboot.squashfs topilmadi: $LIVE"; exit 1; }
+[ -f "$LIVE/live/out/maxboot.squashfs" ] || [ -f "$LIVE/maxboot.squashfs" ] || [ -f "$LIVE/out/maxboot.squashfs" ] || { echo "maxboot.squashfs topilmadi: $LIVE"; exit 1; }
 SQ=$(ls "$LIVE"/live/out/maxboot.squashfs "$LIVE"/maxboot.squashfs 2>/dev/null | head -1); OUT=$(dirname "$SQ")
 GRUB=$(ls "$LIVE"/BOOTX64.EFI "$LIVE"/live/out/BOOTX64.EFI 2>/dev/null | head -1)
 echo "⚠ $DISK dagi HAMMA maʼlumot oʻchadi:"; diskutil info "$DISK" | grep -E "Device / Media Name|Disk Size" ; read -p "Davom etish? (yes) " a; [ "$a" = "yes" ] || exit 1
