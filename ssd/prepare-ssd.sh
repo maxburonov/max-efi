@@ -24,6 +24,14 @@ mkdir -p "$EFI/EFI/BOOT" && cp "$LIVE/live/efi/grub.cfg" "$EFI/EFI/BOOT/grub.cfg
 # DATA layout
 DATA=$(diskutil info DATA | awk -F': *' '/Mount Point/{print $2}')
 mkdir -p "$DATA/ISO" "$DATA/Drivers" "$DATA/MaxBoot/cache" "$DATA/Images"
+# Kext/OpenCore keshi — Live rejimda internetsiz EFI yig'ish uchun
+if [ -x "$LIVE/maxefi-mac" ] || command -v maxefi >/dev/null; then
+  BIN=$([ -x "$LIVE/maxefi-mac" ] && echo "$LIVE/maxefi-mac" || command -v maxefi)
+  echo "Kext keshi yuklanmoqda → $DATA/MaxBoot/cache …"
+  MAXEFI_RULES="$(dirname "$0")/../rules" MAXEFI_CACHE="$DATA/MaxBoot/cache" "$BIN" prefetch || echo "! prefetch xato — Live rejimda internet kerak bo'ladi"
+else
+  echo "! maxefi (Mac) topilmadi — kesh to'ldirilmadi. Yig'ish: cargo build --release -p maxefi-core; keyin: MAXEFI_CACHE=$DATA/MaxBoot/cache target/release/maxefi prefetch"
+fi
 echo
 echo "✓ SSD tayyor."
 echo "  Windows ISO'larni → $DATA/ISO"
