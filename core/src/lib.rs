@@ -15,6 +15,9 @@ pub mod build;
 pub mod smbios;
 pub mod report;
 pub mod version;
+pub mod windows;
+pub mod unattend;
+pub mod compat;
 
 pub use profile::HardwareProfile;
 pub use plan::{Plan, make_plan};

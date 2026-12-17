@@ -1,10 +1,10 @@
 [package]
-name = "max-efi"
+name = "max-boot"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "Max EFI — OpenCore EFI builder (GUI)"
+description = "Max Boot — Live installer: Windows, macOS EFI, tools"
 
 [lib]
 name = "max_efi_lib"

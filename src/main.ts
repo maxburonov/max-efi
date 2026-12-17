@@ -18,10 +18,23 @@ interface Plan {
 interface Profile { cpu: { name: string; cores: number; threads: number }; board: { manufacturer: string; product: string; bios_version: string; uefi: boolean }; chipset: string; memory_gb: number; source_os: string; generated_at: string; [k: string]: any }
 interface ScanResult { profile: Profile; plan: Plan }
 interface BuildDone { efi_dir: string; report: string; opencore: string; ocvalidate_ok: boolean; ocvalidate: string; serial: string; model: string }
+interface OsRow { kind: string; id: string; name: string; status: Status; badge: string; note: string; media: string | null; action: string }
+interface WinEdition { index: number; name: string; description: string; arch: string; build: string; lang: string; size_gb: number }
+interface WinIso { path: string; file_name: string; size_gb: number; family: string; family_name: string; editions: WinEdition[]; has_boot_wim: boolean }
+interface Overview { title: string; subtitle: string; facts: [string, string][]; rows: OsRow[]; warnings: string[]; cpu_gen: string; isos: WinIso[] }
+interface BlockDev { path: string; model: string; size_gb: number; removable: boolean; has_windows: boolean; has_esp: boolean; is_live_media: boolean }
+const ISO_DIR = "/media/DATA/ISO"; const DRV_DIR = "/media/DATA/Drivers";
 
 // ---------- state
-type Screen = "home" | "scan" | "config" | "build" | "bios";
+type Screen = "home" | "scan" | "config" | "build" | "bios" | "overview" | "windows" | "soon";
 let screen: Screen = "home";
+let live = false; // Linux live mode
+let ov: Overview | null = null;
+let isos: WinIso[] = [];
+let bdisks: BlockDev[] = [];
+let oemKey: string | null = null;
+let win = { iso: "", edition: 0, disk: "", mode: "wipe", user: "Max", pc: "MAX-PC", locale: "ru-RU", kbd: ["0419:00000419", "0409:00000409", "0443:00010443"], bypass: true, local: true, oem: true, debloat: true, tele: true, drv: true, defer: false };
+let winLog: string[] = []; let winPct = 0; let winBusy = false; let winDone = false;
 let profile: Profile | null = null;
 let plan: Plan | null = null;
 let expert = false;
@@ -47,16 +60,30 @@ function toast(msg: string) {
 
 // ---------- layout
 function layout(content: string, foot: string): string {
-  const stepCls = (n: number) => { const idx = { home: 0, scan: 1, config: 2, build: 3, bios: 3 }[screen]; return n === idx ? "on" : n < idx ? "done" : ""; };
+  const stepCls = (n: number) => { const idx = ({ home: 0, scan: 1, config: 2, build: 3, bios: 3, overview: 0, windows: 0, soon: 0 } as Record<Screen, number>)[screen]; return n === idx ? "on" : n < idx ? "done" : ""; };
   const sub = profile ? `${esc(profile.cpu.name.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").trim())}` : `OpenCore · v0.1`;
-  const navs: [Screen, string][] = [["scan", "nav_scan"], ["config", "nav_macos"], ["config", "nav_kext"], ["config", "nav_smbios"], ["build", "nav_efi"], ["bios", "nav_settings"]];
+  const navOld: [Screen, string][] = [["scan", "nav_scan"], ["config", "nav_macos"], ["config", "nav_kext"], ["config", "nav_smbios"], ["build", "nav_efi"], ["bios", "nav_settings"]];
+  const I: Record<string, string> = {
+    pc: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    win: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>',
+    mac: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>',
+    disk: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="16.5" cy="12" r="1.5"/><path d="M6 9h5M6 12h5M6 15h5"/></svg>',
+    rescue: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3v5.5M12 15.5V21M3 12h5.5M15.5 12H21"/></svg>',
+    image: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/></svg>',
+    chip: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+    doc: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+    restart: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/></svg>',
+  };
+  const li = (sc: Screen, key: string, ic: string, extra = "") => `<li class="${screen === sc && !extra ? "on" : ""}" data-nav="${sc}" ${extra}><i class="svg">${I[ic]}</i>${t(key)}</li>`;
+  const navLive = `${li("overview", "nav_pc", "pc")}<li class="sec">${t("sec_install")}</li>${li("windows", "nav_win", "win")}${li("config", "nav_mac", "mac")}<li class="sec">${t("sec_tools")}</li>${li("soon", "nav_disks", "disk", 'data-soon="1"')}${li("soon", "nav_rescue", "rescue", 'data-soon="1"')}${li("soon", "nav_image", "image", 'data-soon="1"')}${li("bios", "nav_bios", "chip")}<li class="sec">${t("sec_system")}</li>${li("build", "nav_report", "doc")}<li data-act="reboot"><i class="svg">${I.restart}</i>${t("nav_reboot")}</li>`;
+  const navHtml = live ? navLive : navOld.map(([sc, k], i) => `<li class="${screen === sc && (i !== 1 && i !== 2 && i !== 3 || screen === "config") ? "on" : ""}" data-nav="${sc}"><i></i>${t(k)}</li>`).join("");
   return `
-  <div class="tb"><div class="title">Max EFI</div>
-    <div class="steps"><div class="step ${stepCls(1)}">${t("step1")}${screen !== "scan" && profile ? " ✓" : ""}</div><div class="step ${stepCls(2)}">${t("step2")}${screen === "build" || screen === "bios" ? " ✓" : ""}</div><div class="step ${stepCls(3)}">${t("step3")}</div></div></div>
+  <div class="tb"><div class="title">Max Boot</div>
+    <div class="steps" ${live ? 'style="display:none"' : ""}><div class="step ${stepCls(1)}">${t("step1")}${screen !== "scan" && profile ? " ✓" : ""}</div><div class="step ${stepCls(2)}">${t("step2")}${screen === "build" || screen === "bios" ? " ✓" : ""}</div><div class="step ${stepCls(3)}">${t("step3")}</div></div></div>
   <div class="body">
     <div class="side">
-      <div class="logo"><div class="ic">M</div><div class="t">Max EFI<small>${sub}</small></div></div>
-      <ul class="nav">${navs.map(([s, k], i) => `<li class="${screen === s && (i !== 1 && i !== 2 && i !== 3 || screen === "config") ? "on" : ""}" data-nav="${s}"><i></i>${t(k)}</li>`).join("")}</ul>
+      <div class="logo"><div class="ic">M</div><div class="t">Max Boot<small>${sub}</small></div></div>
+      <ul class="nav">${navHtml}</ul>
       <div class="lang">${t("lang")}: ${(Object.keys(LANG_NAMES) as Lang[]).map(l => l === lang() ? `<span class="pill info">${LANG_NAMES[l]}</span>` : `<span data-lang="${l}">${LANG_NAMES[l]}</span>`).join(" · ")}</div>
     </div>
     <div class="main"><div class="content">${content}</div></div>
@@ -182,9 +209,74 @@ function biosScreen(): string {
     `<button class="btn ghost" data-act="${buildDone ? "tobuild" : "toconfig"}">${t("back")}</button><span class="sp"></span>`);
 }
 
+
+function overviewScreen(): string {
+  if (!ov) return layout(`<h1>${t("ov_title")}</h1><div class="sub">${busy || t("scanning")}</div>${errorMsg ? `<div class="warnbox">${esc(errorMsg)}</div>` : ""}`, `<button class="btn ghost" data-act="rescan-live">${t("rescan")}</button><span class="sp"></span>`);
+  const o = ov;
+  const osIcon = (r: OsRow) => r.kind === "windows" ? `<i class="w">${r.id.replace("win", "")}</i>` : `<i class="m"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg></i>`;
+  const rows = o.rows.map(r => `<tr><td class="os">${osIcon(r)}${esc(r.name)}</td><td>${pill(r.status, r.badge)}</td><td class="note">${esc(r.note)}</td><td style="text-align:right">${r.action === "install" ? `<span class="btn primary sm" data-win="${esc(r.id)}">${t("install")}</span>` : r.action === "efi" ? `<span class="btn primary sm" data-efi="${esc(r.id)}">${t("efi")}</span>` : `<span class="btn ghost sm dis">${r.kind === "windows" ? t("noiso") : t("efi")}</span>`}</td></tr>`).join("");
+  return layout(`
+    <h1>${esc(o.title)}</h1><div class="sub">${esc(o.subtitle)}</div>
+    <div class="card" style="padding:12px 16px"><div class="hw">${o.facts.map(([k, v]) => `<div><small>${esc(k)}</small>${esc(v)}</div>`).join("")}</div></div>
+    <div class="card"><h3>${t("ov_what")}</h3><table class="os">${rows}</table></div>
+    ${o.warnings.map(w => `<div class="warnbox">⚠ ${esc(w)}</div>`).join("")}`,
+    `<button class="btn ghost" data-act="rescan-live">${t("rescan")}</button><button class="btn ghost" data-act="saveprofile">${t("save_report")}</button><span class="sp"></span>`);
+}
+
+function windowsScreen(): string {
+  const iso = isos.find(i => i.path === win.iso) || isos[0];
+  if (iso && !win.iso) win.iso = iso.path;
+  const ed = iso?.editions || [];
+  if (ed.length && !ed.some(e => e.index === win.edition)) win.edition = (ed.find(e => /pro$/i.test(e.name)) || ed[0]).index;
+  const disk = bdisks.find(d => d.path === win.disk) || bdisks.find(d => !d.is_live_media && !d.removable);
+  if (disk && !win.disk) win.disk = disk.path;
+  const chk = (k: keyof typeof win, label: string, d = "") => `<div class="chk" data-wopt="${k}"><span class="box ${(win as any)[k] ? "on" : ""}"></span>${label}<span class="d">${esc(d)}</span></div>`;
+  const drvNote = win.drv ? DRV_DIR : "";
+  if (winBusy || winDone) {
+    return layout(`<h1>${winDone ? t("installed") : t("installing")}</h1><div class="sub">${esc(iso?.file_name || "")} → ${esc(win.disk)}</div>
+      <div class="card"><div style="display:flex;justify-content:space-between;font-size:13px"><span style="font-weight:700">${esc(winLog[winLog.length - 1] || "")}</span><span style="color:var(--muted)">${winPct}%</span></div><div class="bar"><i style="width:${winPct}%"></i></div></div>
+      <div class="card"><h3>${t("log")}</h3><div class="log" id="log">${winLog.map(l => esc(l)).join("\n")}</div></div>
+      ${errorMsg ? `<div class="warnbox">✗ ${esc(errorMsg)}</div>` : ""}`,
+      `<button class="btn ghost" data-nav="overview" ${winBusy ? "disabled" : ""}>${t("back")}</button><span class="sp"></span>${winDone ? `<button class="btn primary" data-act="reboot">${t("reboot_now")} →</button>` : ""}`);
+  }
+  return layout(`
+    <h1>${t("win_title")}</h1><div class="sub">${t("win_sub")}</div>
+    <div class="grid2">
+      <div>
+        <div class="card"><h3>${t("win_iso")}</h3>
+          ${isos.length ? isos.map(i => `<div class="iso ${i.path === win.iso ? "sel" : ""}" data-iso="${esc(i.path)}"><i>${esc(i.family.replace("win", ""))}</i><div><b>${esc(i.file_name)}</b><div class="d">${i.size_gb} GB · ${i.editions.map(e => e.name.replace(/^Windows \d+ /, "")).slice(0, 5).join(" / ") || "…"}</div></div></div>`).join("") : `<div class="sub">${t("noiso")} — ${ISO_DIR}</div>`}
+        </div>
+        <div class="card"><h3>${t("win_edition")}</h3>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <select id="w-ed">${ed.map(e => `<option value="${e.index}" ${e.index === win.edition ? "selected" : ""}>${esc(e.name)} · ${esc(e.build)} · ${e.size_gb} GB</option>`).join("")}</select>
+            <select id="w-loc">${[["ru-RU", "Русский"], ["en-US", "English"], ["uz-Latn-UZ", "Oʻzbek"], ["tr-TR", "Türkçe"], ["de-DE", "Deutsch"]].map(([v, n]) => `<option value="${v}" ${v === win.locale ? "selected" : ""}>${t("lang_ui")}: ${n}</option>`).join("")}</select>
+            <input type="text" id="w-user" value="${esc(win.user)}" placeholder="${t("user")}" style="width:120px"><input type="text" id="w-pc" value="${esc(win.pc)}" placeholder="${t("pcname")}" style="width:130px">
+          </div>
+        </div>
+        <div class="card"><h3>${t("win_target")}</h3>
+          ${bdisks.filter(d => !d.is_live_media).map(d => `<div class="disk ${d.path === win.disk ? "sel" : ""}" data-wdisk="${esc(d.path)}"><b>${esc(d.model || d.path)}</b><span class="sz">${d.size_gb} GB${d.has_windows ? " · Windows bor" : ""}${d.removable ? " · USB" : ""}</span></div>`).join("") || `<div class="sub">—</div>`}
+          <div style="display:flex;gap:10px;margin-top:8px"><span class="btn ${win.mode === "wipe" ? "primary" : "ghost"} sm" data-wmode="wipe">${t("wipe")}</span><span class="btn ${win.mode === "dualboot" ? "primary" : "ghost"} sm" data-wmode="dualboot" ${disk?.has_esp ? "" : 'style="opacity:.4"'}>${t("dual")}</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="card"><h3>${t("win_opts")}</h3>
+          ${chk("bypass", t("opt_bypass"), "Win 11")}${chk("local", t("opt_local"), win.user)}${chk("oem", t("opt_oem"), oemKey ? "MSDM: " + oemKey.slice(0, 5) + "-…" : "MSDM: yoʻq")}${chk("debloat", t("opt_debloat"), "Xbox, Teams, Copilot…")}${chk("tele", t("opt_tele"))}${chk("drv", t("opt_drv"), drvNote)}${chk("defer", t("opt_defer"))}
+        </div>
+        <div class="card"><h3>${t("win_plan")}</h3>
+          <div style="font-size:13px;color:var(--sub);line-height:1.9">1. ${win.mode === "wipe" ? "GPT: EFI 1 GB · MSR 16 MB · Windows (qolgan)" : "Boʻsh joyda yangi NTFS boʻlim, mavjud EFI"}<br>2. install.wim → indeks ${win.edition}, wimlib apply<br>3. unattend.xml + driverlar + SetupComplete.cmd<br>4. ESP: bootx64.efi + boot.wim (1 martalik WinPE: bcdboot, dism)<br>5. Qayta yuklash → 3 daqiqada ish stoli</div>
+        </div>
+      </div>
+    </div>`,
+    `<button class="btn ghost" data-nav="overview">${t("back")}</button><span class="sp"></span><span style="color:#fb7185;font-size:13px">${win.mode === "wipe" ? "⚠ " + t("wipe_warn") : ""}</span><button class="btn primary" data-act="win-start" ${iso && win.disk ? "" : "disabled"}>${t("start_install")}</button>`);
+}
+
+function soonScreen(): string {
+  return layout(`<h1>${t("soon")}</h1><div class="sub">v0.2</div>`, `<button class="btn ghost" data-nav="overview">${t("back")}</button><span class="sp"></span>`);
+}
+
 // ---------- render + events
 function render() {
-  app.innerHTML = { home: homeScreen, scan: scanScreen, config: configScreen, build: buildScreen, bios: biosScreen }[screen]();
+  app.innerHTML = { home: homeScreen, scan: scanScreen, config: configScreen, build: buildScreen, bios: biosScreen, overview: overviewScreen, windows: windowsScreen, soon: soonScreen }[screen]();
   const logEl = document.getElementById("log"); if (logEl) logEl.scrollTop = logEl.scrollHeight;
 }
 
@@ -219,20 +311,65 @@ async function doBuild() {
   building = false; render();
 }
 
+
+async function loadOverview() {
+  busy = t("scanning"); errorMsg = ""; render();
+  try {
+    const inst = await invoke<string[]>("macos_installers");
+    ov = await invoke<Overview>("overview", { isoDir: ISO_DIR, macosInstallers: inst });
+    // keep profile/plan in sync for the EFI screens
+    const r = await invoke<ScanResult>("scan_this_machine"); profile = r.profile; plan = r.plan;
+  } catch (e) { errorMsg = String(e); }
+  busy = ""; render();
+}
+async function openWindows(family?: string) {
+  errorMsg = "";
+  try { isos = await invoke<WinIso[]>("isos", { isoDir: ISO_DIR }); bdisks = await invoke<BlockDev[]>("disks"); oemKey = await invoke<string | null>("oem_key"); } catch (e) { errorMsg = String(e); }
+  if (family) { const i = isos.find(x => x.family === family); if (i) win.iso = i.path; }
+  winDone = false; winLog = []; winPct = 0; screen = "windows"; render();
+}
+async function startWindows() {
+  const iso = isos.find(i => i.path === win.iso); if (!iso) return;
+  win.user = (document.getElementById("w-user") as HTMLInputElement)?.value || win.user;
+  win.pc = (document.getElementById("w-pc") as HTMLInputElement)?.value || win.pc;
+  win.locale = (document.getElementById("w-loc") as HTMLSelectElement)?.value || win.locale;
+  win.edition = +((document.getElementById("w-ed") as HTMLSelectElement)?.value || win.edition);
+  if (!confirm(`${t("start_install")}?\n${iso.file_name} → ${win.disk}\n${win.mode === "wipe" ? t("wipe_warn") : ""}`)) return;
+  winBusy = true; winDone = false; winLog = []; winPct = 0; errorMsg = ""; render();
+  try {
+    await invoke("win_install", { options: { iso: win.iso, edition_index: win.edition, target_disk: win.disk, mode: win.mode, user_name: win.user, computer_name: win.pc, locale: win.locale, keyboard_layouts: win.kbd, timezone: "West Asia Standard Time", local_account: win.local, use_oem_key: win.oem, debloat: win.debloat, minimal_telemetry: win.tele, drivers_dir: win.drv ? DRV_DIR : null, defer_updates: win.defer } });
+    winDone = true; winPct = 100;
+  } catch (e) { errorMsg = String(e); winLog.push("✗ " + String(e)); }
+  winBusy = false; render();
+}
+listen<{ step: number; total: number; title: string; log: string }>("win-progress", ev => {
+  winLog.push(`${ev.payload.title} — ${ev.payload.log}`); winPct = Math.round((ev.payload.step / ev.payload.total) * 100); if (screen === "windows") render();
+});
+
 listen<{ step: number; total: number; message: string }>("build-progress", ev => {
   buildLog.push(ev.payload.message); buildPct = Math.round((ev.payload.step / ev.payload.total) * 100); if (screen === "build") render();
 });
 
 app.addEventListener("click", async ev => {
-  const el = (ev.target as HTMLElement).closest("[data-act],[data-nav],[data-lang],[data-macos],[data-kext],[data-ssdt]") as HTMLElement | null;
+  const el = (ev.target as HTMLElement).closest("[data-act],[data-nav],[data-lang],[data-macos],[data-kext],[data-ssdt],[data-win],[data-efi],[data-iso],[data-wdisk],[data-wmode],[data-wopt]") as HTMLElement | null;
   if (!el) return;
+  if (el.dataset.win) { await openWindows(el.dataset.win); return; }
+  if (el.dataset.efi && plan) { plan = await invoke<Plan>("set_macos", { version: el.dataset.efi }); screen = "config"; render(); return; }
+  if (el.dataset.iso) { win.iso = el.dataset.iso; win.edition = 0; render(); return; }
+  if (el.dataset.wdisk) { win.disk = el.dataset.wdisk; render(); return; }
+  if (el.dataset.wmode) { win.mode = el.dataset.wmode; render(); return; }
+  if (el.dataset.wopt) { const k = el.dataset.wopt as keyof typeof win; (win as any)[k] = !(win as any)[k]; render(); return; }
+  if (el.dataset.soon !== undefined) { screen = "soon"; render(); return; }
   if (el.dataset.lang) { setLang(el.dataset.lang as Lang); render(); return; }
-  if (el.dataset.nav) { const s = el.dataset.nav as Screen; if (s === "scan" && !plan) { screen = "home"; } else if (plan) { screen = s === "bios" ? "bios" : s; } render(); return; }
+  if (el.dataset.nav) { const s = el.dataset.nav as Screen; if (s === "overview") { screen = "overview"; render(); return; } if (s === "windows") { await openWindows(); return; } if (s === "scan" && !plan) { screen = live ? "overview" : "home"; } else if (plan) { screen = s === "bios" ? "bios" : s; } render(); return; }
   if (el.dataset.macos && plan) { const v = el.dataset.macos; const o = plan.macos_options.find(x => x.version === v); if (!o || o.status === "bad") return; plan = await invoke<Plan>("set_macos", { version: v }); render(); return; }
   if (el.dataset.kext !== undefined && plan) { if (!expert) { toast(t("expert")); return; } const k = plan.kexts[+el.dataset.kext]; k.enabled = !k.enabled; render(); return; }
   if (el.dataset.ssdt !== undefined && plan) { if (!expert) { toast(t("expert")); return; } const s = plan.ssdts[+el.dataset.ssdt]; s.enabled = !s.enabled; render(); return; }
   switch (el.dataset.act) {
     case "scan": case "rescan": await doScan(); break;
+    case "rescan-live": ov = null; await loadOverview(); break;
+    case "win-start": await startWindows(); break;
+    case "reboot": if (confirm(t("nav_reboot") + "?")) await invoke("reboot"); break;
     case "load": await doLoad(); break;
     case "live": errorMsg = t("live_soon"); render(); break;
     case "home": screen = "home"; errorMsg = ""; render(); break;
@@ -264,4 +401,7 @@ app.addEventListener("drop", async ev => {
   render();
 });
 
-render();
+(async () => {
+  try { const os = await invoke<string>("platform"); live = os === "linux"; } catch {}
+  if (live) { screen = "overview"; await loadOverview(); } else { render(); }
+})();

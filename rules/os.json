@@ -1,0 +1,32 @@
+{
+  "_comment": "Windows compatibility rules. CPU generation ids match cpu.json. Max Boot installs by applying install.wim directly, so Windows 11 TPM/CPU checks never run; the flags here only explain status to the user.",
+  "windows": [
+    {
+      "id": "win11", "name": "Windows 11", "iso_match": ["Win11", "Windows11", "windows_11", "W11", "26100", "22631", "22621"],
+      "min_ram_gb": 4, "needs_uefi": true, "needs_tpm2": true, "needs_secureboot": false,
+      "official_cpu_min": ["coffeelake", "cometlake", "unsupported-amd"],
+      "notes_ok": "Hamma talablar bajarilgan",
+      "notes_bypass": "Rasmiy talab yoʻq (TPM 2.0 / 8-avlod CPU) — Max Boot obrazni toʻgʻridan-toʻgʻri yozadi, tekshiruv ishlamaydi. Yangilanishlar ishlaydi, katta versiya yangilanishlari qoʻlda",
+      "nvme_native": true, "usb3_native": true
+    },
+    {
+      "id": "win10", "name": "Windows 10", "iso_match": ["Win10", "Windows10", "windows_10", "W10", "19045", "19044", "19041"],
+      "min_ram_gb": 2, "needs_uefi": false, "needs_tpm2": false,
+      "official_cpu_min": [],
+      "notes_ok": "Mos. Qoʻllab-quvvatlash 2025-10 da tugagan — xavfsizlik yangilanişlari faqat ESU bilan",
+      "nvme_native": true, "usb3_native": true
+    },
+    {
+      "id": "win7", "name": "Windows 7", "iso_match": ["Win7", "Windows7", "windows_7", "W7", "7601"],
+      "min_ram_gb": 1, "needs_uefi": false, "needs_tpm2": false,
+      "official_cpu_min": [],
+      "max_cpu": ["sandy", "ivy", "haswell", "broadwell", "skylake", "kabylake"],
+      "notes_ok": "Mos (eski platforma)",
+      "notes_warn": "Skylake va undan keyin: USB 3.0 (xHCI) va NVMe driverlari obrazga qoʻshilishi kerak, aks holda klaviatura/sichqoncha ishlamaydi. Kaby Lake+ rasman qoʻllanmaydi (Windows Update bloklaydi)",
+      "nvme_native": false, "usb3_native": false,
+      "uefi_gop_required": true
+    }
+  ],
+  "cpu_order": ["sandy", "ivy", "haswell", "broadwell", "skylake", "kabylake", "coffeelake", "cometlake"],
+  "bad_nvme_for_macos": ["PM981", "PM991", "SN520", "PM951", "600P", "660P"]
+}

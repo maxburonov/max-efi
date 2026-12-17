@@ -1,0 +1,41 @@
+name: Max Boot Live image
+on:
+  push: { branches: [main], paths: ["live/**", "core/**", "rules/**", "src/**", "src-tauri/**", ".github/workflows/live.yml"] }
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Linux deps (Tauri)
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf live-build debootstrap squashfs-tools
+      - name: Build CLI
+        run: cargo build --release -p maxefi-core
+      - name: Build GUI (.deb)
+        run: |
+          npm ci
+          npx tauri icon src-tauri/icons/icon.png
+          npx tauri build --bundles deb
+          ls target/release/bundle/deb/
+      - name: Build GRUB EFI loader
+        run: |
+          sudo apt-get install -y grub-efi-amd64-bin grub-common
+          printf 'search --no-floppy --file /EFI/BOOT/grub.cfg --set=root\nconfigfile /EFI/BOOT/grub.cfg\n' > /tmp/embed.cfg
+          grub-mkstandalone -O x86_64-efi -o live/efi/BOOTX64.EFI --modules="part_gpt fat ext2 hfsplus exfat chain search search_label search_fs_file normal configfile linux gfxterm gfxmenu png font loadenv echo test halt reboot efifwsetup all_video" "boot/grub/grub.cfg=/tmp/embed.cfg"
+      - name: Build live squashfs
+        run: live/build.sh "$(ls target/release/bundle/deb/*.deb | head -1)"
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxboot-live
+          path: |
+            live/out/*
+            live/efi/grub.cfg
+            live/efi/BOOTX64.EFI
+            ssd/prepare-ssd.sh
+            target/release/maxefi
+            target/release/bundle/deb/*.deb
+          retention-days: 30

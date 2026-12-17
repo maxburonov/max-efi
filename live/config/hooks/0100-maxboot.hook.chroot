@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+# autologin root on tty1 → start cage with Max Boot
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'C'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+C
+cat > /root/.profile <<'P'
+if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+  mkdir -p /media/DATA
+  blkid -L DATA >/dev/null 2>&1 && mount -o ro "$(blkid -L DATA)" /media/DATA 2>/dev/null || true
+  export MAXEFI_RULES=/opt/maxboot/rules MAXEFI_CACHE=/media/DATA/MaxBoot/cache XKB_DEFAULT_LAYOUT=us,ru
+  exec cage -s -- /usr/local/bin/maxboot-session
+fi
+P
+systemctl enable NetworkManager || true
+echo "maxboot" > /etc/hostname

@@ -30,6 +30,14 @@ enum Cmd {
     All { #[arg(short, long)] out: PathBuf, #[arg(long)] macos: Option<String>, #[arg(long)] offline: bool, #[arg(long)] release: bool },
     /// Pre-fill the download cache (for Live USB) for every kext in the rules
     Prefetch { #[arg(long)] macos: Vec<String> },
+    /// Live: what can be installed here (Windows + macOS) as JSON
+    Overview { #[arg(short, long)] profile: Option<PathBuf>, #[arg(long, default_value = "/media/DATA/ISO")] iso_dir: PathBuf, #[arg(long)] macos_installer: Vec<String> },
+    /// Live: list Windows ISOs with editions
+    Isos { #[arg(long, default_value = "/media/DATA/ISO")] iso_dir: PathBuf },
+    /// Live: list target disks
+    Disks,
+    /// Live: install Windows from a JSON options file (see windows::WinInstallOptions)
+    WinInstall { #[arg(short, long)] options: PathBuf },
 }
 
 fn load_profile(p: &Option<PathBuf>) -> Result<HardwareProfile> {
@@ -74,6 +82,21 @@ fn main() -> Result<()> {
             let plan = make_plan(&hw, &rules, macos.as_deref())?;
             print_plan(&plan);
             run_build(&hw, &plan, &rules, out, offline, !release, None)?;
+        }
+        Cmd::Overview { profile, iso_dir, macos_installer } => {
+            let hw = load_profile(&profile)?;
+            let ov = compat::overview(&hw, &rules, &iso_dir, &macos_installer)?;
+            println!("{}", serde_json::to_string_pretty(&ov)?);
+        }
+        Cmd::Isos { iso_dir } => {
+            let mut v = windows::list_isos(&iso_dir, &rules);
+            for i in v.iter_mut() { if let Err(e) = windows::inspect_iso(i) { eprintln!("! {}: {}", i.file_name, e); } }
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Cmd::Disks => println!("{}", serde_json::to_string_pretty(&windows::list_disks())?),
+        Cmd::WinInstall { options } => {
+            let o: windows::WinInstallOptions = serde_json::from_str(&std::fs::read_to_string(&options)?)?;
+            windows::run_install(&o, |p| eprintln!("[{}/{}] {} — {}", p.step, p.total, p.title, p.log))?;
         }
         Cmd::Prefetch { macos } => {
             let mut f = fetch::Fetcher::new(cache_dir(), false)?;
