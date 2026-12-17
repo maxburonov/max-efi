@@ -73,34 +73,6 @@ ul.plain{list-style:none}ul.plain li{padding:6px 0;border-bottom:1px solid var(-
 .drop{border:2px dashed #333;border-radius:14px;padding:30px;text-align:center;color:var(--muted);margin-top:14px}
 .drop.over{border-color:#fff;color:#fff}
 
-.nav li.sec{font-size:11px;letter-spacing:1.2px;color:#666;text-transform:uppercase;margin:14px 14px 6px;font-weight:700;padding:0;cursor:default}
-.nav li.sec:hover{background:none}
-.nav li i.svg{background:none;display:inline-flex;align-items:center;justify-content:center;color:#9a9aa3}
-.nav li.on i.svg{color:#fff}
-.nav li i.svg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.hw{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.hw div{background:#0f0f0f;border:1px solid #222;border-radius:10px;padding:10px 12px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hw div small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px}
-table.os{width:100%;border-collapse:collapse}
-table.os td{padding:12px 8px;border-bottom:1px solid #1f1f1f;font-size:14px;vertical-align:middle}
-table.os tr:last-child td{border:0}
-table.os td.os{font-weight:700;font-size:15px;display:flex;align-items:center;gap:12px;white-space:nowrap}
-table.os td.os i{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;font-style:normal;flex:none}
-table.os i.w{background:#0078d4;color:#fff}
-table.os i.m{background:#eee;color:#000}
-table.os i.m svg{width:19px;height:19px;fill:none;stroke:#000;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-table.os td.note{color:var(--muted);font-size:13px}
-.btn.sm{padding:9px 18px;font-size:13px}
-.btn.dis{opacity:.3;pointer-events:none}
-.iso{display:flex;align-items:center;gap:14px;padding:12px;border-bottom:1px solid #1f1f1f;font-size:14px;cursor:pointer;border-radius:10px;margin:0 -12px}
-.iso:last-child{border-bottom:0}
-.iso i{width:38px;height:38px;border-radius:9px;background:#0078d4;display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-style:normal;flex:none}
-.iso .d{color:var(--muted);font-size:12px}
-.iso.sel{background:#1a1a1a;border:1px solid #444}
-.disk{display:flex;align-items:center;gap:14px;padding:12px;border-radius:10px;border:1px solid #2a2a2a;background:#141414;margin-bottom:8px;font-size:14px;cursor:pointer}
-.disk.sel{border-color:#fff;background:#1a1a1a}
-.disk .sz{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
-
 /* ===== FX (crisp, no blur) ===== */
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes shimmer{from{background-position:-200% 0}to{background-position:200% 0}}
@@ -141,10 +113,3 @@ tr:hover .pill{transform:scale(1.04)}
 h1{background:linear-gradient(90deg,#fff 0%,#fff 70%,#9a9aa3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .warnbox{position:relative;overflow:hidden}
 .warnbox:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#fbbf24;animation:glowline 2s ease-in-out infinite}
-/* scanning radar */
-.radar{width:160px;height:160px;border-radius:50%;border:1px solid #2a2a2a;position:relative;margin:60px auto 20px;background:radial-gradient(circle,#161616 0,#0a0a0a 70%)}
-.radar:before{content:"";position:absolute;inset:30px;border-radius:50%;border:1px solid #222}
-.radar:after{content:"";position:absolute;inset:60px;border-radius:50%;border:1px solid #222}
-.radar i{position:absolute;left:50%;top:50%;width:50%;height:2px;background:linear-gradient(90deg,#fff,transparent);transform-origin:left center;animation:sweep 1.6s linear infinite}
-.radar b{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}
-.scanning{text-align:center;color:var(--muted);font-size:14px;animation:glowline 1.6s ease-in-out infinite}

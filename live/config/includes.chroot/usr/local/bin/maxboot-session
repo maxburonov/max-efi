@@ -1,4 +1,0 @@
-#!/bin/sh
-# Max Boot GUI if installed, else a terminal with the CLI
-if command -v max-boot >/dev/null 2>&1; then exec max-boot; fi
-exec foot -e sh -c 'echo "Max Boot CLI — maxefi overview | isos | disks | win-install -o opts.json"; exec bash'

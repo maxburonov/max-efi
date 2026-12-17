@@ -2190,7 +2190,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "max-boot"
+name = "max-efi"
 version = "0.1.0"
 dependencies = [
  "maxefi-core",

@@ -13,7 +13,6 @@ pub struct Rules {
     pub net: Value,
     pub ssdt: Value,
     pub kexts: Value,
-    pub os: Value,
 }
 
 impl Rules {
@@ -23,7 +22,7 @@ impl Rules {
             let s = std::fs::read_to_string(&p).with_context(|| format!("qoida fayli topilmadi: {}", p.display()))?;
             Ok(serde_json::from_str(&s).with_context(|| format!("JSON xato: {}", p.display()))?)
         };
-        Ok(Rules { cpu: rd("cpu.json")?, gpu: rd("gpu.json")?, audio: rd("audio.json")?, net: rd("net.json")?, ssdt: rd("ssdt.json")?, kexts: rd("kexts.json")?, os: rd("os.json").unwrap_or(Value::Null) })
+        Ok(Rules { cpu: rd("cpu.json")?, gpu: rd("gpu.json")?, audio: rd("audio.json")?, net: rd("net.json")?, ssdt: rd("ssdt.json")?, kexts: rd("kexts.json")? })
     }
 
     /// Find CPU generation rule. Disambiguates 0x9E/0x8E (Kaby vs Coffee) by stepping.

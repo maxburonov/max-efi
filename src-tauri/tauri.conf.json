@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Max Boot",
+  "productName": "Max EFI",
   "version": "0.1.0",
-  "identifier": "uz.maxsoft.maxboot",
+  "identifier": "uz.maxsoft.maxefi",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Max Boot",
+        "title": "Max EFI",
         "width": 1280,
         "height": 820,
         "minWidth": 1100,
@@ -20,8 +20,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "theme": "Dark",
-        "dragDropEnabled": false,
-        "fullscreen": false
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -33,8 +32,8 @@
     "targets": [
       "dmg",
       "app",
-      "deb",
-      "appimage"
+      "appimage",
+      "deb"
     ],
     "icon": [
       "icons/icon.png",
@@ -45,17 +44,6 @@
     },
     "macOS": {
       "minimumSystemVersion": "12.0"
-    },
-    "linux": {
-      "deb": {
-        "depends": [
-          "wimtools",
-          "ntfs-3g",
-          "gdisk",
-          "dosfstools",
-          "efibootmgr"
-        ]
-      }
     }
   }
 }
