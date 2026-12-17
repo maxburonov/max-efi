@@ -100,3 +100,51 @@ table.os td.note{color:var(--muted);font-size:13px}
 .disk{display:flex;align-items:center;gap:14px;padding:12px;border-radius:10px;border:1px solid #2a2a2a;background:#141414;margin-bottom:8px;font-size:14px;cursor:pointer}
 .disk.sel{border-color:#fff;background:#1a1a1a}
 .disk .sz{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+
+/* ===== FX (crisp, no blur) ===== */
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes shimmer{from{background-position:-200% 0}to{background-position:200% 0}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}70%{box-shadow:0 0 0 10px rgba(255,255,255,0)}}
+@keyframes sweep{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes scanline{0%{top:-2px}100%{top:100%}}
+@keyframes glowline{0%,100%{opacity:.35}50%{opacity:1}}
+.main .content>*{animation:fadeUp .38s cubic-bezier(.2,.7,.2,1) both}
+.main .content>*:nth-child(2){animation-delay:.05s}.main .content>*:nth-child(3){animation-delay:.1s}.main .content>*:nth-child(4){animation-delay:.15s}.main .content>*:nth-child(5){animation-delay:.2s}
+table.os tr{animation:fadeUp .4s cubic-bezier(.2,.7,.2,1) both}
+table.os tr:nth-child(1){animation-delay:.12s}table.os tr:nth-child(2){animation-delay:.18s}table.os tr:nth-child(3){animation-delay:.24s}table.os tr:nth-child(4){animation-delay:.30s}table.os tr:nth-child(5){animation-delay:.36s}table.os tr:nth-child(6){animation-delay:.42s}table.os tr:nth-child(7){animation-delay:.48s}table.os tr:nth-child(8){animation-delay:.54s}
+table.os tr:hover td{background:#171717}
+table.os tr td:first-child{border-radius:10px 0 0 10px}table.os tr td:last-child{border-radius:0 10px 10px 0}
+.btn{transition:transform .15s ease,box-shadow .2s ease,background .15s ease}
+.btn.primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 22px rgba(255,255,255,.22)}
+.btn.primary:active:not(:disabled){transform:translateY(0) scale(.98)}
+.btn.ghost:hover:not(:disabled){transform:translateY(-1px)}
+.card{transition:border-color .2s ease}
+.card:hover{border-color:#333}
+.card h3{position:relative;padding-left:12px}
+.card h3:before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:2px;background:linear-gradient(180deg,#fff,#555)}
+.pill{transition:transform .15s}
+tr:hover .pill{transform:scale(1.04)}
+.bar i{background:linear-gradient(90deg,#d0d0d0 0%,#fff 40%,#d0d0d0 60%,#fff 100%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+.tb .pill{animation:pulse 2.4s ease-out infinite}
+.iso,.disk{transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.iso:hover,.disk:hover{transform:translateX(3px);border-color:#555;background:#171717}
+.iso i{transition:transform .2s}.iso.sel i{transform:scale(1.08)}
+.nav li{transition:background .15s,transform .15s}
+.nav li:hover:not(.on):not(.sec){transform:translateX(3px)}
+.nav li.on{position:relative}
+.nav li.on:after{content:"";position:absolute;right:10px;top:50%;width:6px;height:6px;border-radius:50%;background:#fff;transform:translateY(-50%);box-shadow:0 0 8px #fff}
+.hw div{transition:border-color .2s,transform .15s}
+.hw div:hover{border-color:#444;transform:translateY(-1px)}
+.logo .ic{position:relative;overflow:hidden}
+@keyframes shine{0%{transform:translateX(-120%) skewX(-20deg)}30%,100%{transform:translateX(220%) skewX(-20deg)}}
+.logo .ic:after{content:"";position:absolute;top:0;bottom:0;left:0;width:35%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:shine 4s ease-in-out infinite}
+h1{background:linear-gradient(90deg,#fff 0%,#fff 70%,#9a9aa3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.warnbox{position:relative;overflow:hidden}
+.warnbox:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#fbbf24;animation:glowline 2s ease-in-out infinite}
+/* scanning radar */
+.radar{width:160px;height:160px;border-radius:50%;border:1px solid #2a2a2a;position:relative;margin:60px auto 20px;background:radial-gradient(circle,#161616 0,#0a0a0a 70%)}
+.radar:before{content:"";position:absolute;inset:30px;border-radius:50%;border:1px solid #222}
+.radar:after{content:"";position:absolute;inset:60px;border-radius:50%;border:1px solid #222}
+.radar i{position:absolute;left:50%;top:50%;width:50%;height:2px;background:linear-gradient(90deg,#fff,transparent);transform-origin:left center;animation:sweep 1.6s linear infinite}
+.radar b{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}
+.scanning{text-align:center;color:var(--muted);font-size:14px;animation:glowline 1.6s ease-in-out infinite}

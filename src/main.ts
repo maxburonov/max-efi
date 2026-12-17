@@ -211,7 +211,7 @@ function biosScreen(): string {
 
 
 function overviewScreen(): string {
-  if (!ov) return layout(`<h1>${t("ov_title")}</h1><div class="sub">${busy || t("scanning")}</div>${errorMsg ? `<div class="warnbox">${esc(errorMsg)}</div>` : ""}`, `<button class="btn ghost" data-act="rescan-live">${t("rescan")}</button><span class="sp"></span>`);
+  if (!ov) return layout(`<h1>${t("ov_title")}</h1><div class="radar"><i></i><b></b></div><div class="scanning">${busy || t("scanning")}</div>${errorMsg ? `<div class="warnbox">${esc(errorMsg)}</div>` : ""}`, `<button class="btn ghost" data-act="rescan-live">${t("rescan")}</button><span class="sp"></span>`);
   const o = ov;
   const osIcon = (r: OsRow) => r.kind === "windows" ? `<i class="w">${r.id.replace("win", "")}</i>` : `<i class="m"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg></i>`;
   const rows = o.rows.map(r => `<tr><td class="os">${osIcon(r)}${esc(r.name)}</td><td>${pill(r.status, r.badge)}</td><td class="note">${esc(r.note)}</td><td style="text-align:right">${r.action === "install" ? `<span class="btn primary sm" data-win="${esc(r.id)}">${t("install")}</span>` : r.action === "efi" ? `<span class="btn primary sm" data-efi="${esc(r.id)}">${t("efi")}</span>` : `<span class="btn ghost sm dis">${r.kind === "windows" ? t("noiso") : t("efi")}</span>`}</td></tr>`).join("");
