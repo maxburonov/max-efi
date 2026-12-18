@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -19,3 +21,9 @@ jobs:
         with:
           name: MaxEFI-Windows
           path: target/release/bundle/nsis/*.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.${{ github.run_number }}
+          name: Max EFI 0.2.${{ github.run_number }} (Windows)
+          body: "Windows o'rnatgich. Yuklab oling va ishga tushiring (administrator huquqi so'raladi)."
+          files: target/release/bundle/nsis/*.exe
