@@ -35,6 +35,8 @@ maxefi recovery 13 -o E:\                         # download + verify BaseSystem
 ```
 
 ## USB writing (Windows, runs as administrator)
+The .exe asks for administrator rights (diskpart). For `npx tauri dev` use an elevated terminal, otherwise Windows returns error 740.
+
 - Full: `diskpart` clean → GPT → 4 GB FAT32 `MAXEFI` → `EFI/` + `com.apple.recovery.boot/`.
   Recovery is downloaded and SHA-256-verified against Apple's chunklist *before* the stick is erased.
 - EFI only: the stick's GPT EFI partition gets a temporary drive letter, `EFI/` is replaced, nothing else is touched.

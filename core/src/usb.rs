@@ -28,6 +28,9 @@ pub struct UsbDrive {
     /// "GPT" | "MBR" | "RAW"
     pub style: String,
     pub letters: Vec<String>,
+    /// Get-Disk UniqueId (or SerialNumber) — identifies the physical stick across renumbering
+    #[serde(default)]
+    pub uid: String,
     /// GPT EFI partition number (createinstallmedia stick), if any
     pub esp: Option<u32>,
     /// Looks like a stick made by createinstallmedia (GPT + ESP + Apple HFS/APFS partition)
@@ -40,16 +43,19 @@ pub enum Mode { Full, EfiOnly }
 
 const LIST_SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
+$WarningPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$disks = @(Get-Disk | ForEach-Object { [pscustomobject]@{ number = [int]$_.Number; name = [string]$_.FriendlyName; size = [int64]$_.Size; bus = [string]$_.BusType; boot = [bool]$_.IsBoot; system = [bool]$_.IsSystem; style = [string]$_.PartitionStyle } })
-$parts = @(Get-Partition | ForEach-Object { [pscustomobject]@{ disk = [int]$_.DiskNumber; number = [int]$_.PartitionNumber; gpt = [string]$_.GptType; letter = $(if ($_.DriveLetter) { [string]$_.DriveLetter } else { '' }) } })
-[pscustomobject]@{ disks = $disks; parts = $parts } | ConvertTo-Json -Depth 4 -Compress
+$disks = @(Get-Disk | ForEach-Object { [pscustomobject]@{ number = [int]$_.Number; name = [string]$_.FriendlyName; uid = [string]$_.UniqueId; serial = [string]$_.SerialNumber; size = [int64]$_.Size; bus = [string]$_.BusType; boot = [bool]$_.IsBoot; system = [bool]$_.IsSystem; style = [string]$_.PartitionStyle } })
+$parts = @(Get-Partition | ForEach-Object { [pscustomobject]@{ disk = [int]$_.DiskNumber; number = [int]$_.PartitionNumber; gpt = [string]$_.GptType; letter = $(if ([int][char]$_.DriveLetter -ge 65) { [string]$_.DriveLetter } else { '' }) } })
+$used = @([System.IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0,1) }) + @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { [string]$_.Name })
+[pscustomobject]@{ disks = $disks; parts = $parts; used = @($used | Where-Object { $_.Length -eq 1 }) } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
 fn arr(v: &Value) -> Vec<Value> {
     match v { Value::Array(a) => a.clone(), Value::Null => vec![], o => vec![o.clone()] }
 }
-fn st(v: &Value) -> String { v.as_str().unwrap_or("").trim().to_string() }
+fn st(v: &Value) -> String { v.as_str().unwrap_or("").trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string() }
 
 fn style_name(v: &Value) -> String {
     match v.as_i64().or_else(|| st(v).parse().ok()) {
@@ -70,26 +76,49 @@ pub fn parse_list(v: &Value) -> Vec<UsbDrive> {
         if d["boot"].as_bool().unwrap_or(true) || d["system"].as_bool().unwrap_or(true) { continue; }
         let n = d["number"].as_u64().unwrap_or(0) as u32;
         let mine: Vec<&Value> = parts.iter().filter(|p| p["disk"].as_u64() == Some(n as u64)).collect();
-        let letters = mine.iter().map(|p| st(&p["letter"])).filter(|l| !l.is_empty()).map(|l| format!("{}:", l)).collect();
+        let letters = mine.iter().map(|p| st(&p["letter"])).filter(|l| l.len() == 1 && l.chars().all(|c| c.is_ascii_alphabetic())).map(|l| format!("{}:", l.to_uppercase())).collect();
+        let uid = { let u = st(&d["uid"]); if u.is_empty() { st(&d["serial"]) } else { u } };
         let esp = mine.iter().find(|p| st(&p["gpt"]).to_lowercase().contains(ESP_GUID)).and_then(|p| p["number"].as_u64()).map(|x| x as u32);
         // Apple HFS+ 48465300-…, APFS 7c3457ef-…
         let apple = mine.iter().any(|p| { let g = st(&p["gpt"]).to_lowercase(); g.contains("48465300-0000-11aa-aa11-00306543ecac") || g.contains("7c3457ef-0000-11aa-aa11-00306543ecac") });
-        out.push(UsbDrive { number: n, model: st(&d["name"]), size: d["size"].as_u64().unwrap_or(0), bus, style: style_name(&d["style"]), letters, esp, mac_installer: esp.is_some() && apple });
+        out.push(UsbDrive { number: n, model: st(&d["name"]), size: d["size"].as_u64().unwrap_or(0), bus, style: style_name(&d["style"]), letters, uid, esp, mac_installer: esp.is_some() && apple });
     }
     out.sort_by_key(|d| d.number);
     out
 }
 
-pub fn list() -> Result<Vec<UsbDrive>> {
+fn query() -> Result<Value> {
     let out = powershell(LIST_SCRIPT)?;
-    if out.trim().is_empty() { return Ok(vec![]); }
-    let v: Value = serde_json::from_str(out.trim()).context("Disklar roʻyxatini oʻqib boʻlmadi")?;
-    Ok(parse_list(&v))
+    if out.trim().is_empty() { return Ok(Value::Null); }
+    crate::winscan::parse_json_out(&out).context("Disklar roʻyxatini oʻqib boʻlmadi")
 }
 
-/// Re-read the disk right before touching it: must still be a removable, non-system disk.
-fn recheck(number: u32) -> Result<UsbDrive> {
-    list()?.into_iter().find(|d| d.number == number).context("Fleşka topilmadi yoki u tizim diski — yozilmaydi")
+pub fn list() -> Result<Vec<UsbDrive>> { Ok(parse_list(&query()?)) }
+
+/// The stick the user confirmed in the UI.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Target { pub number: u32, pub uid: String, pub size: u64 }
+
+/// Re-read the disk right before touching it: same number, same physical stick, still removable and not a system disk.
+pub fn recheck(t: &Target) -> Result<UsbDrive> {
+    let d = list()?.into_iter().find(|d| d.number == t.number).context("Fleşka topilmadi yoki u tizim diski — yozilmaydi")?;
+    if d.size != t.size || d.uid != t.uid { bail!("Fleşka almashgan koʻrinadi. Roʻyxatni yangilab, qayta tanlang"); }
+    Ok(d)
+}
+
+/// First letter from F: upward that is not used by any volume, mapped drive or PSDrive.
+pub fn pick_free_letter(used: &[String]) -> Option<char> {
+    ('F'..='Y').find(|c| !used.iter().any(|u| u.eq_ignore_ascii_case(&c.to_string())))
+}
+fn free_letter() -> Result<char> {
+    let v = query()?;
+    let used: Vec<String> = arr(&v["used"]).iter().map(st).collect();
+    pick_free_letter(&used).context("Boʻsh disk harfi yoʻq")
+}
+
+fn wait_root(root: &Path) -> Result<()> {
+    for _ in 0..60 { if root.exists() { return Ok(()); } std::thread::sleep(std::time::Duration::from_millis(250)); }
+    bail!("{} ochilmadi", root.display())
 }
 
 #[cfg(windows)]
@@ -97,7 +126,8 @@ fn diskpart(script: &str) -> Result<String> {
     use std::os::windows::process::CommandExt;
     let f = std::env::temp_dir().join(format!("maxefi-diskpart-{}.txt", std::process::id()));
     fs::write(&f, script)?;
-    let out = std::process::Command::new("diskpart.exe").arg("/s").arg(&f).creation_flags(0x0800_0000).output().context("diskpart ishga tushmadi")?;
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let out = std::process::Command::new(Path::new(&root).join(r"System32\diskpart.exe")).arg("/s").arg(&f).creation_flags(0x0800_0000).output().context("diskpart ishga tushmadi")?;
     let _ = fs::remove_file(&f);
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     if !out.status.success() { bail!("diskpart xatosi:\n{}", text.trim()); }
@@ -106,29 +136,14 @@ fn diskpart(script: &str) -> Result<String> {
 #[cfg(not(windows))]
 fn diskpart(_script: &str) -> Result<String> { bail!("diskpart faqat Windows'da") }
 
-pub fn full_script(number: u32, size: u64) -> String {
+pub fn full_script(number: u32, size: u64, letter: char) -> String {
     // Small sticks: use the whole disk
     let size_arg = if size / 1_048_576 > FULL_SIZE_MB + 256 { format!(" size={}", FULL_SIZE_MB) } else { String::new() };
-    format!("select disk {number}\nclean\nconvert gpt\ncreate partition primary{size_arg}\nformat fs=fat32 quick label=MAXEFI\nassign\nexit\n")
-}
-
-/// First free drive letter from Z: down to D:.
-fn free_letter() -> Result<char> {
-    ('D'..='Z').rev().find(|c| !Path::new(&format!("{}:\\", c)).exists()).context("Boʻsh disk harfi yoʻq")
-}
-
-fn wait_letter(number: u32) -> Result<String> {
-    for _ in 0..30 {
-        if let Some(d) = list()?.into_iter().find(|d| d.number == number) {
-            if let Some(l) = d.letters.first() { return Ok(l.clone()); }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-    bail!("Fleşka formatlandi, lekin Windows unga harf bermadi")
+    format!("select disk {number}\nonline disk noerr\nattributes disk clear readonly noerr\nclean\nconvert gpt\ncreate partition primary{size_arg}\nformat fs=fat32 quick label=MAXEFI\nassign letter={letter}\nexit\n")
 }
 
 pub struct WriteJob<'a> {
-    pub disk: u32,
+    pub target: Target,
     pub mode: Mode,
     /// Built EFI folder (…/EFI)
     pub efi_dir: &'a Path,
@@ -140,16 +155,17 @@ pub struct WriteJob<'a> {
 
 /// Returns the drive root that was written (e.g. "E:\").
 pub fn write(job: &WriteJob, mut log: impl FnMut(&str)) -> Result<PathBuf> {
-    let d = recheck(job.disk)?;
+    let d = recheck(&job.target)?;
     if !job.efi_dir.join("OC").join("config.plist").exists() { bail!("EFI hali yigʻilmagan"); }
     match job.mode {
         Mode::Full => {
             if d.size < 2_000_000_000 { bail!("Fleşka kamida 2 GB boʻlishi kerak"); }
             let rec = job.recovery_dir.context("Recovery yuklanmagan")?;
+            let letter = free_letter()?;
             log("Fleşka tozalanmoqda va formatlanmoqda…");
-            diskpart(&full_script(d.number, d.size))?;
-            let letter = wait_letter(d.number)?;
-            let root = PathBuf::from(format!("{}\\", letter));
+            diskpart(&full_script(d.number, d.size, letter))?;
+            let root = PathBuf::from(format!("{}:\\", letter));
+            wait_root(&root)?;
             log("EFI yozilmoqda…");
             fetch::copy_dir(job.efi_dir, &root.join("EFI"))?;
             log("macOS Recovery yozilmoqda…");
@@ -168,19 +184,25 @@ pub fn write(job: &WriteJob, mut log: impl FnMut(&str)) -> Result<PathBuf> {
             let part = d.esp.context("Bu fleşkada EFI boʻlimi yoʻq. Avval Mac'da createinstallmedia bilan macOS oʻrnatgichini yozing (GUID sxema)")?;
             let letter = free_letter()?;
             log("EFI boʻlimi ulanmoqda…");
-            diskpart(&format!("select disk {}\nselect partition {}\nassign letter={}\nexit\n", d.number, part, letter))?;
+            // Same partition numbers as Get-Partition (diskpart numbering can differ)
+            powershell(&format!("$ErrorActionPreference='Stop'; Add-PartitionAccessPath -DiskNumber {} -PartitionNumber {} -AccessPath '{}:\\'", d.number, part, letter))
+                .context("EFI boʻlimiga harf berib boʻlmadi")?;
             let root = PathBuf::from(format!("{}:\\", letter));
             let res = (|| -> Result<()> {
-                for _ in 0..20 { if root.exists() { break; } std::thread::sleep(std::time::Duration::from_millis(250)); }
-                if !root.exists() { bail!("EFI boʻlimi ochilmadi (FAT32 emas boʻlishi mumkin)"); }
+                wait_root(&root).context("EFI boʻlimi ochilmadi (FAT32 emas boʻlishi mumkin)")?;
                 log("EFI yozilmoqda…");
                 let dst = root.join("EFI");
-                if dst.exists() { fs::remove_dir_all(&dst).context("Eski EFI papkasini oʻchirib boʻlmadi")?; }
+                if dst.exists() {
+                    // keep the previous EFI as EFI.bak (firmware only boots \EFI\BOOT)
+                    let bak = root.join("EFI.bak");
+                    if bak.exists() { let _ = fs::remove_dir_all(&bak); }
+                    fs::rename(&dst, &bak).context("Eski EFI papkasini almashtirib boʻlmadi")?;
+                }
                 fetch::copy_dir(job.efi_dir, &dst)?;
                 for (name, text) in &job.extra { fs::write(root.join(name), text)?; }
                 Ok(())
             })();
-            let _ = diskpart(&format!("select disk {}\nselect partition {}\nremove letter={}\nexit\n", d.number, part, letter));
+            let _ = powershell(&format!("Remove-PartitionAccessPath -DiskNumber {} -PartitionNumber {} -AccessPath '{}:\\'", d.number, part, letter));
             res?;
             Ok(root)
         }
@@ -202,6 +224,7 @@ mod tests {
             ],
             "parts": [
                 {"disk": 1, "number": 1, "gpt": "", "letter": "E"},
+                {"disk": 1, "number": 2, "gpt": "", "letter": "\u{0}"},
                 {"disk": 2, "number": 1, "gpt": "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}", "letter": ""},
                 {"disk": 2, "number": 2, "gpt": "{48465300-0000-11aa-aa11-00306543ecac}", "letter": ""}
             ]
@@ -216,7 +239,9 @@ mod tests {
 
     #[test]
     fn script() {
-        assert!(full_script(1, 30_752_636_928).contains("create partition primary size=4096"));
-        assert!(full_script(1, 4_000_000_000).contains("create partition primary\n"));
+        assert!(full_script(1, 30_752_636_928, 'G').contains("create partition primary size=4096"));
+        assert!(full_script(1, 4_000_000_000, 'G').contains("create partition primary\nformat"));
+        assert!(full_script(1, 4_000_000_000, 'G').contains("assign letter=G"));
+        assert_eq!(pick_free_letter(&["C".into(), "D".into(), "f".into(), "G".into()]), Some('H'));
     }
 }

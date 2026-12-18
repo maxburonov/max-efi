@@ -25,8 +25,8 @@ export async function mockInvoke(cmd: string, a: Record<string, unknown> = {}): 
       return { out_dir: "C:\\Users\\Max\\Documents\\Max EFI\\Z97X-Gaming 5 - macOS 13", efi_dir: "", report: "", opencore: "1.0.6", ocvalidate_ok: true, ocvalidate: "", serial: "C02XXXXXXXXX", model: (plans[cur] as { smbios: string }).smbios, kexts: 12, ssdts: ["SSDT-PLUG.aml", "SSDT-EC.aml"], drivers: 3 };
     }
     case "list_usb": await sleep(200); return [
-      { number: 1, model: "SanDisk Ultra", size: 30752636928, bus: "USB", style: "MBR", letters: ["E:"], esp: null, mac_installer: false },
-      { number: 2, model: "Kingston DataTraveler", size: 15502147584, bus: "USB", style: "GPT", letters: [], esp: 1, mac_installer: true },
+      { number: 1, model: "SanDisk Ultra", size: 30752636928, bus: "USB", style: "MBR", letters: ["E:"], uid: "A1", esp: null, mac_installer: false },
+      { number: 2, model: "Kingston DataTraveler", size: 15502147584, bus: "USB", style: "GPT", letters: [], uid: "B2", esp: 1, mac_installer: true },
     ];
     case "write_usb": {
       cancelled = false;

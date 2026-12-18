@@ -113,7 +113,7 @@ async fn list_usb() -> Result<Vec<usb::UsbDrive>, String> {
 struct UsbProgress { phase: String, message: String, done: u64, total: u64, speed: f64 }
 
 #[tauri::command]
-async fn write_usb(app: AppHandle, st: State<'_, AppState>, disk: u32, only_efi: bool) -> Result<String, String> {
+async fn write_usb(app: AppHandle, st: State<'_, AppState>, target: usb::Target, only_efi: bool) -> Result<String, String> {
     let out = st.built.lock().unwrap().clone().ok_or("Avval EFI yigʻing")?;
     let macos = st.plan.lock().unwrap().as_ref().map(|p| p.macos.clone()).ok_or("reja yoʻq")?;
     let cancel = st.cancel.clone();
@@ -123,6 +123,9 @@ async fn write_usb(app: AppHandle, st: State<'_, AppState>, disk: u32, only_efi:
         let emit = |phase: &str, message: &str, done: u64, total: u64, speed: f64| {
             let _ = app2.emit("usb-progress", UsbProgress { phase: phase.into(), message: message.into(), done, total, speed });
         };
+        // Check the stick before the long download (right stick, big enough)
+        let d = usb::recheck(&target)?;
+        if !only_efi && d.size < 2_000_000_000 { anyhow::bail!("Fleşka kamida 2 GB boʻlishi kerak"); }
         // Download first: the stick is erased only after Recovery is safely on disk.
         let rec = if only_efi { None } else {
             emit("download", "Apple serveriga ulanmoqda…", 0, 0, 0.0);
@@ -131,7 +134,7 @@ async fn write_usb(app: AppHandle, st: State<'_, AppState>, disk: u32, only_efi:
         if cancel.load(Ordering::Relaxed) { anyhow::bail!("Bekor qilindi"); }
         let bios = std::fs::read_to_string(out.join("MaxEFI-BIOS.txt")).unwrap_or_default();
         let job = usb::WriteJob {
-            disk,
+            target,
             mode: if only_efi { usb::Mode::EfiOnly } else { usb::Mode::Full },
             efi_dir: &out.join("EFI"),
             recovery_dir: rec.as_deref(),
@@ -153,7 +156,11 @@ fn backgrounds_dir() -> PathBuf { dirs::data_dir().unwrap_or_else(|| ".".into())
 struct Backgrounds { dir: String, images: BTreeMap<String, String> }
 
 #[tauri::command]
-fn backgrounds() -> Backgrounds {
+async fn backgrounds() -> Result<Backgrounds, String> {
+    tauri::async_runtime::spawn_blocking(load_backgrounds).await.map_err(|e| e.to_string())
+}
+
+fn load_backgrounds() -> Backgrounds {
     use base64::Engine;
     let dir = backgrounds_dir();
     let _ = std::fs::create_dir_all(&dir);
@@ -162,7 +169,7 @@ fn backgrounds() -> Backgrounds {
         for (ext, mime) in [("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("png", "image/png"), ("webp", "image/webp")] {
             let p = dir.join(format!("{}.{}", key, ext));
             if let Ok(b) = std::fs::read(&p) {
-                if b.len() < 15_000_000 { images.insert(key.to_string(), format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(b))); }
+                if b.len() < 8_000_000 { images.insert(key.to_string(), format!("data:{};base64,{}", mime, base64::engine::general_purpose::STANDARD.encode(b))); }
                 break;
             }
         }

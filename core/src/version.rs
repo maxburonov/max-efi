@@ -18,8 +18,8 @@ pub struct MacOs {
 pub fn all() -> Vec<MacOs> {
     vec![
         m("10.15", "Catalina", 19, "Mac-00BE6ED71E35EB86", "default"),
-        m("11", "Big Sur", 20, "Mac-42FD25EABCABB274", "default"),
-        m("12", "Monterey", 21, "Mac-FFE5EF870D7BA81A", "default"),
+        m("11", "Big Sur", 20, "Mac-2BD1B31983FE1663", "default"),
+        m("12", "Monterey", 21, "Mac-E43C1C25D4880AD6", "default"),
         m("13", "Ventura", 22, "Mac-B4831CEBD52A0C4C", "default"),
         m("14", "Sonoma", 23, "Mac-827FAC58A8FDFA22", "default"),
         m("15", "Sequoia", 24, "Mac-7BA5B2D9E42DDD94", "default"),

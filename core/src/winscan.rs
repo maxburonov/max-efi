@@ -10,6 +10,8 @@ use serde_json::Value;
 /// enums/chars serialize the same way on every Windows build.
 pub const SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
+$WarningPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $cpu  = Get-CimInstance Win32_Processor | Select-Object -First 1
 $bb   = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
@@ -18,10 +20,15 @@ $cs   = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1
 $enc  = Get-CimInstance Win32_SystemEnclosure | Select-Object -First 1
 $fw   = (Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control' -Name PEFirmwareType).PEFirmwareType
 $all  = @(Get-PnpDevice -PresentOnly)
+$pciDevs = @($all | Where-Object { $_.InstanceId -like 'PCI\*' })
+$props = @{}
+foreach ($p in @($pciDevs | Get-PnpDeviceProperty -KeyName DEVPKEY_Device_LocationPaths,DEVPKEY_Device_CompatibleIds,DEVPKEY_Device_BusNumber,DEVPKEY_Device_Address)) {
+  if (-not $props.ContainsKey($p.InstanceId)) { $props[$p.InstanceId] = @{} }
+  $props[$p.InstanceId][$p.KeyName] = $p.Data
+}
 $pci = @()
-foreach ($d in ($all | Where-Object { $_.InstanceId -like 'PCI\*' })) {
-  $h = @{}
-  foreach ($p in @(Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName DEVPKEY_Device_LocationPaths,DEVPKEY_Device_CompatibleIds,DEVPKEY_Device_BusNumber,DEVPKEY_Device_Address)) { $h[$p.KeyName] = $p.Data }
+foreach ($d in $pciDevs) {
+  $h = $props[$d.InstanceId]; if (-not $h) { $h = @{} }
   $pci += [pscustomobject]@{
     id = [string]$d.InstanceId; name = [string]$d.FriendlyName; cls = [string]$d.Class
     loc = @($h['DEVPKEY_Device_LocationPaths'] | ForEach-Object { [string]$_ })
@@ -29,15 +36,16 @@ foreach ($d in ($all | Where-Object { $_.InstanceId -like 'PCI\*' })) {
     bus = [int64]$h['DEVPKEY_Device_BusNumber']; addr = [int64]$h['DEVPKEY_Device_Address']
   }
 }
-$hda = @($all | Where-Object { $_.InstanceId -like 'HDAUDIO\FUNC_01*' } | ForEach-Object { [string]$_.InstanceId })
+$hda = @($all | Where-Object { $_.InstanceId -like 'HDAUDIO\FUNC_01*' -or $_.InstanceId -like 'INTELAUDIO\FUNC_01*' } | ForEach-Object { [string]$_.InstanceId })
 $bt  = @($all | Where-Object { $_.Class -eq 'Bluetooth' -and $_.InstanceId -like 'USB\VID_*' } | ForEach-Object { [pscustomobject]@{ id = [string]$_.InstanceId; name = [string]$_.FriendlyName } })
 $disks = @(Get-Disk | ForEach-Object { [pscustomobject]@{ number = [int]$_.Number; name = [string]$_.FriendlyName; size = [int64]$_.Size; bus = [string]$_.BusType; boot = [bool]$_.IsBoot; system = [bool]$_.IsSystem; style = [string]$_.PartitionStyle } })
-$parts = @(Get-Partition | ForEach-Object { [pscustomobject]@{ disk = [int]$_.DiskNumber; number = [int]$_.PartitionNumber; gpt = [string]$_.GptType; type = [string]$_.Type; letter = $(if ($_.DriveLetter) { [string]$_.DriveLetter } else { '' }); size = [int64]$_.Size } })
-$nics = @(Get-NetAdapter -Physical | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; mac = [string]$_.MacAddress; media = [string]$_.PhysicalMediaType; desc = [string]$_.InterfaceDescription } })
+$parts = @(Get-Partition | ForEach-Object { [pscustomobject]@{ disk = [int]$_.DiskNumber; number = [int]$_.PartitionNumber; gpt = [string]$_.GptType; type = [string]$_.Type; letter = $(if ([int][char]$_.DriveLetter -ge 65) { [string]$_.DriveLetter } else { '' }); size = [int64]$_.Size } })
+$nics = @(Get-NetAdapter -Physical | Sort-Object ifIndex | ForEach-Object { [pscustomobject]@{ name = [string]$_.Name; mac = [string]$_.MacAddress; media = [string]$_.PhysicalMediaType; desc = [string]$_.InterfaceDescription } })
 [pscustomobject]@{
   cpu = [pscustomobject]@{ name = [string]$cpu.Name; vendor = [string]$cpu.Manufacturer; caption = [string]$cpu.Caption; cores = [int]$cpu.NumberOfCores; threads = [int]$cpu.NumberOfLogicalProcessors }
-  board = [pscustomobject]@{ manufacturer = [string]$bb.Manufacturer; product = [string]$bb.Product; bios_vendor = [string]$bios.Manufacturer; bios_version = [string]$bios.SMBIOSBIOSVersion; bios_date = [string]$bios.ReleaseDate; chassis = @($enc.ChassisTypes | ForEach-Object { [int]$_ }); fw = [int]$fw }
+  board = [pscustomobject]@{ manufacturer = [string]$bb.Manufacturer; product = [string]$bb.Product; bios_vendor = [string]$bios.Manufacturer; bios_version = [string]$bios.SMBIOSBIOSVersion; bios_date = $(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' }); chassis = @($enc.ChassisTypes | ForEach-Object { [int]$_ }); fw = [int]$fw }
   memory = [int64]$cs.TotalPhysicalMemory
+  dimms = [int64](@(Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum)[0].Sum)
   pci = $pci; hda = $hda; bt = $bt; disks = $disks; parts = $parts; nics = $nics
 } | ConvertTo-Json -Depth 6 -Compress
 "#;
@@ -51,7 +59,9 @@ pub fn powershell(script: &str) -> Result<String> {
     // -EncodedCommand (UTF-16LE base64): no quoting/escaping issues with multi-line scripts
     let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
     let enc = base64::engine::general_purpose::STANDARD.encode(utf16);
-    let out = std::process::Command::new("powershell.exe")
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let exe = std::path::Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let out = std::process::Command::new(exe)
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -69,10 +79,16 @@ pub fn powershell(_script: &str) -> Result<String> {
 
 pub fn scan() -> Result<HardwareProfile> {
     let out = powershell(SCRIPT)?;
-    let v: Value = serde_json::from_str(out.trim()).context("Skaner natijasini oʻqib boʻlmadi")?;
+    let v: Value = parse_json_out(&out).context("Skaner natijasini oʻqib boʻlmadi")?;
     let mut p = parse(&v);
     p.cpu.flags = local_cpu_flags();
     Ok(p)
+}
+
+/// PowerShell may print stray lines; the JSON object starts at the first '{'.
+pub fn parse_json_out(out: &str) -> Result<Value> {
+    let i = out.find('{').context("JSON yoʻq")?;
+    Ok(serde_json::from_str(out[i..].trim())?)
 }
 
 /// The scanner runs on the machine being scanned, so CPUID of this process is the answer.
@@ -86,7 +102,7 @@ fn local_cpu_flags() -> Vec<String> {
     f
 }
 
-fn s(v: &Value) -> String { v.as_str().unwrap_or("").trim().to_string() }
+fn s(v: &Value) -> String { v.as_str().unwrap_or("").trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string() }
 fn arr(v: &Value) -> Vec<Value> {
     match v { Value::Array(a) => a.clone(), Value::Null => vec![], other => vec![other.clone()] }
 }
@@ -148,7 +164,8 @@ pub fn parse(v: &Value) -> HardwareProfile {
     p.board.uefi = b["fw"].as_i64() == Some(2);
     p.board.chassis = arr(&b["chassis"]).first().and_then(|x| x.as_i64()).map(|n| n.to_string()).unwrap_or_default();
 
-    let mem = v["memory"].as_f64().unwrap_or(0.0);
+    // Installed DIMMs (8 GB = 8 GB); TotalPhysicalMemory shows ~7.8 GB
+    let mem = v["dimms"].as_f64().filter(|x| *x > 0.0).or_else(|| v["memory"].as_f64()).unwrap_or(0.0);
     p.memory_gb = (mem / 1024f64.powi(3) * 10.0).round() / 10.0;
 
     for d in arr(&v["pci"]) {
@@ -224,6 +241,7 @@ pub fn parse(v: &Value) -> HardwareProfile {
         let mac = s(&n["mac"]).replace('-', ":").to_lowercase();
         if mac.len() != 17 || mac == "00:00:00:00:00:00" { continue; }
         let media = s(&n["media"]).to_lowercase();
+        if media.contains("bluetooth") || s(&n["desc"]).to_lowercase().contains("bluetooth") { continue; }
         let wifi = media.contains("802.11") || s(&n["desc"]).to_lowercase().contains("wireless") || s(&n["desc"]).to_lowercase().contains("wi-fi");
         let iface = if wifi { wl += 1; format!("wl{}", wl - 1) } else { en += 1; format!("en{}", en - 1) };
         p.nics.push(Nic { iface, mac });
@@ -265,7 +283,7 @@ mod tests {
         let j = serde_json::json!({
             "cpu": {"name": "Intel(R) Core(TM) i7-4790K CPU @ 4.00GHz", "vendor": "GenuineIntel", "caption": "Intel64 Family 6 Model 60 Stepping 3", "cores": 4, "threads": 8},
             "board": {"manufacturer": "Gigabyte Technology Co., Ltd.", "product": "Z97X-Gaming 5", "bios_vendor": "American Megatrends Inc.", "bios_version": "F9", "bios_date": "", "chassis": 3, "fw": 2},
-            "memory": 17179869184i64,
+            "memory": 17101000000i64, "dimms": 17179869184i64,
             "pci": [
                 {"id": "PCI\\VEN_8086&DEV_0412&SUBSYS_D0001458&REV_06\\3&11583659&0&10", "name": "Intel(R) HD Graphics 4600", "cls": "Display",
                  "loc": ["PCIROOT(0)#PCI(0200)", "ACPI(_SB_)#ACPI(PCI0)#ACPI(GFX0)"], "compat": ["PCI\\VEN_8086&DEV_0412&REV_06", "PCI\\CC_030000", "PCI\\CC_0300"], "bus": 0, "addr": 131072},
@@ -282,7 +300,7 @@ mod tests {
                       {"number": 1, "name": "SanDisk Ultra", "size": 30752636928i64, "bus": 7, "boot": false, "system": false, "style": "MBR"}],
             "parts": [{"disk": 0, "number": 1, "gpt": "{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}", "type": "System", "letter": "", "size": 104857600},
                       {"disk": 0, "number": 3, "gpt": "{ebd0a0a2-b9e5-4433-87c0-68b6b72699c7}", "type": "Basic", "letter": "C", "size": 499000000000i64}],
-            "nics": [{"name": "Ethernet", "mac": "1C-1B-0D-AA-BB-CC", "media": "802.3", "desc": "Realtek PCIe GbE Family Controller"}]
+            "nics": [{"name": "Bluetooth Network Connection", "mac": "AA-BB-CC-00-11-22", "media": "BlueTooth", "desc": "Bluetooth Device (Personal Area Network)"}, {"name": "Ethernet", "mac": "1C-1B-0D-AA-BB-CC", "media": "802.3", "desc": "Realtek PCIe GbE Family Controller"}]
         });
         let p = parse(&j);
         assert_eq!(p.cpu.model, 60);

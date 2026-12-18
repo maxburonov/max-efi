@@ -206,3 +206,25 @@ button.tile:hover { transform: translateY(-2px); }
 @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .001s !important; transition: none !important; } }
 :focus-visible { outline: 2px solid rgba(var(--accRGB), .9); outline-offset: 2px; }
+
+/* ---------- small screens (1366×768 laptops) */
+@media (max-width: 1280px) {
+  .scroll { padding: 26px 32px 10px; }
+  .foot { padding: 12px 32px 18px; }
+  .tiles { gap: 10px; }
+  .tile { height: 160px; padding: 10px; }
+  .tile .num { font-size: 40px; }
+  .scan-grid { grid-template-columns: 1fr; }
+  .scan-grid > div:last-child { padding-top: 0 !important; }
+  .bigtile { width: 240px; height: 320px; }
+  .bigtile .num { font-size: 84px; }
+  .build { grid-template-columns: 220px 1fr; gap: 24px; }
+  .ring { width: 180px; height: 180px; } .ring > div { width: 156px; height: 156px; } .ring b { font-size: 40px; }
+  .bar0 .r .who { display: none; }
+}
+@media (max-width: 1060px) {
+  .tile .num { font-size: 30px; } .tile .nm { font-size: 12px; }
+  .hwgrid, .usb, .klist { grid-template-columns: 1fr; }
+  .cfg { flex-direction: column; } .bigtile { width: 100%; height: 200px; }
+  .mini .tile .num { font-size: 18px; }
+}

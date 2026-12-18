@@ -22,7 +22,7 @@ interface Plan {
 interface Profile { cpu: { name: string; cores: number; threads: number }; board: { manufacturer: string; product: string }; memory_gb: number; [k: string]: unknown }
 interface ScanResult { profile: Profile; plan: Plan }
 interface BuildDone { out_dir: string; efi_dir: string; report: string; opencore: string; ocvalidate_ok: boolean; ocvalidate: string; serial: string; model: string; kexts: number; ssdts: string[]; drivers: number }
-interface UsbDrive { number: number; model: string; size: number; bus: string; style: string; letters: string[]; esp: number | null; mac_installer: boolean }
+interface UsbDrive { number: number; model: string; size: number; bus: string; style: string; letters: string[]; uid: string; esp: number | null; mac_installer: boolean }
 interface UsbProgress { phase: "download" | "write" | "done"; message: string; done: number; total: number; speed: number }
 
 // ---------------------------------------------------------------- bridge (Tauri or browser preview)
@@ -91,6 +91,7 @@ const ACC: Record<string, [string, string, string, string]> = {
 const REC_MB: Record<string, number> = { "10.15": 480, "11": 650, "12": 690, "13": 720, "14": 760, "15": 880, "26": 990 };
 
 const app = document.getElementById("app")!;
+let cancelled = false;
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const key = (v: string) => v.replace(".", "");
 const art = (v: string) => S.bg.images[key(v)] || `/art/${key(v)}.jpg`;
@@ -227,12 +228,12 @@ function screenMacos(): string {
   const drv = groups.map(([g, ks]) => `<div class="row"><div class="t">${t(g)}<small>${esc(ks.map(k => k.name).join(" · "))}${g === "g_audio" && layout != null ? ` · layout ${layout}` : ""}</small></div><div class="r"><span class="dot ok"></span>${t("added")}</div></div>`).join("");
   const root = o.root_patches.length ? `<div class="warnbox"><b>${t("root_t")}</b><br>${esc(t("root_s", { list: o.root_patches.join(", ") }))}</div>` : "";
   const manual = S.manual ? `
-    <div><div class="gtitle">${t("kexts")}</div><div class="group klist">${p.kexts.map((k, i) => `<div class="row click" data-kext="${i}" title="${esc(k.reason)}"><div class="t">${esc(k.name)}<small>${esc(k.reason)}</small></div><div class="r"><span class="sw ${k.enabled ? "on" : ""}"></span></div></div>`).join("")}</div></div>
-    <div><div class="gtitle">${t("acpi")}</div><div class="group klist">${p.ssdts.map((s, i) => `<div class="row click" data-ssdt="${i}"><div class="t">${esc(s.name)}<small>${esc(s.reason)}</small></div><div class="r"><span class="sw ${s.enabled ? "on" : ""}"></span></div></div>`).join("")}</div></div>
+    <div><div class="gtitle">${t("kexts")}</div><div class="group klist">${p.kexts.map((k, i) => `<div class="row click" tabindex="0" role="switch" data-kext="${i}" title="${esc(k.reason)}"><div class="t">${esc(k.name)}<small>${esc(k.reason)}</small></div><div class="r"><span class="sw ${k.enabled ? "on" : ""}"></span></div></div>`).join("")}</div></div>
+    <div><div class="gtitle">${t("acpi")}</div><div class="group klist">${p.ssdts.map((s, i) => `<div class="row click" tabindex="0" role="switch" data-ssdt="${i}"><div class="t">${esc(s.name)}<small>${esc(s.reason)}</small></div><div class="r"><span class="sw ${s.enabled ? "on" : ""}"></span></div></div>`).join("")}</div></div>
     <div class="group">
       <div class="row"><div class="t">${t("smbios_in")}</div><div class="r"><input class="txt" id="smbios" value="${esc(p.smbios)}" spellcheck="false"></div></div>
       <div class="row"><div class="t">${t("bootargs")}</div><div class="r"><input class="txt wide" id="bootargs" value="${esc(p.boot_args.join(" "))}" spellcheck="false"></div></div>
-      <div class="row click" data-act="verbose"><div class="t">${t("verbose")}<small>${t("verbose_s")}</small></div><div class="r"><span class="sw ${S.verbose ? "on" : ""}"></span></div></div>
+      <div class="row click" tabindex="0" role="switch" data-act="verbose"><div class="t">${t("verbose")}<small>${t("verbose_s")}</small></div><div class="r"><span class="sw ${S.verbose ? "on" : ""}"></span></div></div>
     </div>` : "";
   const content = `<h1>macOS ${esc(p.macos)} ${esc(o.name)}</h1><div class="subt">${t("auto_sub")}</div>
     <div class="cfg">
@@ -244,7 +245,7 @@ function screenMacos(): string {
         </div></div>
         <div><div class="gtitle">${t("drivers")}</div><div class="group">${drv}</div></div>
         ${root}
-        <div class="group"><div class="row click" data-act="manual"><div class="t">${t("manual")}<small>${t("manual_s")}</small></div><div class="r"><span class="sw ${S.manual ? "on" : ""}"></span></div></div></div>
+        <div class="group"><div class="row click" tabindex="0" role="switch" data-act="manual"><div class="t">${t("manual")}<small>${t("manual_s")}</small></div><div class="r"><span class="sw ${S.manual ? "on" : ""}"></span></div></div></div>
         ${manual}
       </div>
     </div>`;
@@ -290,8 +291,9 @@ function screenEfi(): string {
     </div></div></div>` : "";
   const ocv = b && !b.ocvalidate_ok ? `<div class="warnbox">${t("validate_warn")}<pre>${esc(b.ocvalidate.trim().slice(0, 4000))}</pre></div>` : "";
   const errbox = err ? `<div class="errbox">${esc(S.buildError)}</div>` : "";
-  const title = done ? t("b_ok") : err ? t("b_err") : t("b_run");
-  const sub = done ? t("b_ok_s") : err ? t("b_err_s") : t("b_run_s");
+  const idle = !S.building && !b && !err;
+  const title = done ? t("b_ok") : err ? t("b_err") : idle ? t("build") : t("b_run");
+  const sub = done ? t("b_ok_s") : err ? t("b_err_s") : idle ? t("auto_sub") : t("b_run_s");
   const content = `<h1>${title}</h1><div class="subt">${sub}</div>
     <div class="build">
       <div class="ringwrap">${ring}<div class="ringnote">${esc(eta)}</div></div>
@@ -300,8 +302,9 @@ function screenEfi(): string {
   const foot = S.building
     ? `<span class="sp"></span><button class="btn" disabled>${t("open_folder")}</button><button class="btn p lg" disabled>${t("to_usb")}</button>`
     : `<button class="btn" data-go="macos">${t("back")}</button>${err ? `<button class="btn" data-act="build">${t("retry")}</button>` : ""}<span class="sp"></span>
+       ${idle ? `<button class="btn p lg" data-act="build">${t("build")}</button>` : ""}
        ${b ? `<button class="btn" data-act="report">${t("report")}</button><button class="btn" data-act="openefi">${t("open_folder")}</button>` : ""}
-       <button class="btn p lg" data-go="usb" ${done ? "" : "disabled"}>${t("to_usb")}</button>`;
+       ${idle ? "" : `<button class="btn p lg" data-go="usb" ${done ? "" : "disabled"}>${t("to_usb")}</button>`}`;
   return frame(content, foot);
 }
 
@@ -351,7 +354,7 @@ function screenUsb(): string {
       <div class="col">
         <div class="gtitle">${t("recovery")}</div>
         <div class="mini">${p.macos_options.map(o => tile(o, true)).join("")}</div>
-        <div class="group" style="margin-top:10px"><div class="row ${canEfi && !S.writing ? "click" : ""}" data-act="onlyefi"><div class="t">${t("only_efi")}<small>${d && !canEfi ? t("only_efi_no") : t("only_efi_s")}</small></div><div class="r"><span class="sw ${only ? "on" : ""} ${canEfi ? "" : "dis"}"></span></div></div></div>
+        <div class="group" style="margin-top:10px"><div class="row ${canEfi && !S.writing ? "click" : ""}" tabindex="0" role="switch" data-act="onlyefi"><div class="t">${t("only_efi")}<small>${d && !canEfi ? t("only_efi_no") : t("only_efi_s")}</small></div><div class="r"><span class="sw ${only ? "on" : ""} ${canEfi ? "" : "dis"}"></span></div></div></div>
         ${card}
       </div>
     </div>`;
@@ -364,6 +367,7 @@ function screenUsb(): string {
 
 // ---------------------------------------------------------------- render
 function render() {
+  if (S.screen === "macos" && S.manual && document.querySelector("#smbios")) syncManual();
   setAccent();
   const scroll = document.querySelector(".scroll")?.scrollTop ?? 0;
   const same = app.dataset.screen === S.screen;
@@ -386,35 +390,42 @@ async function doScan() {
 async function pickMacos(v: string) {
   const o = opt(v);
   if (!o || o.status === "bad" || !S.plan || S.plan.macos === v || S.building || S.writing) return;
-  if (S.screen === "usb") {
-    if (!(await confirmBox(t("rebuild_q", { v: `${v} ${o.name}` })))) return;
-    S.plan = await invoke<Plan>("set_macos", { version: v });
-    S.returnToUsb = true; S.usbPhase = "";
-    return doBuild();
+  if (S.screen === "usb" && !(await confirmBox(t("rebuild_q", { v: `${v} ${o.name}` })))) return;
+  const old = S.plan;
+  try { S.plan = await invoke<Plan>("set_macos", { version: v }); }
+  catch (e) { toast(String(e)); return; }
+  if (S.manual) {
+    // keep the user's kext / SSDT on-off choices by name
+    for (const k of S.plan.kexts) { const was = old.kexts.find(x => x.name === k.name); if (was) k.enabled = was.enabled; }
+    for (const s of S.plan.ssdts) { const was = old.ssdts.find(x => x.name === s.name); if (was) s.enabled = was.enabled; }
   }
-  S.plan = await invoke<Plan>("set_macos", { version: v });
   S.built = null;
+  if (S.screen === "usb") { S.returnToUsb = true; S.usbPhase = ""; return doBuild(); }
   render();
 }
 
 function syncManual() {
   const p = S.plan; if (!p) return;
+  const before = p.smbios + "|" + p.boot_args.join(" ");
   const sm = document.querySelector<HTMLInputElement>("#smbios"); if (sm && sm.value.trim()) p.smbios = sm.value.trim();
   const ba = document.querySelector<HTMLInputElement>("#bootargs"); if (ba) p.boot_args = ba.value.split(/\s+/).filter(Boolean);
+  if (before !== p.smbios + "|" + p.boot_args.join(" ")) S.built = null;
 }
 
 async function doBuild() {
   if (!S.plan) return;
   if (S.manual) syncManual();
   const p = S.plan;
-  if (!S.verbose) p.boot_args = p.boot_args.filter(a => a !== "-v");
-  await invoke("update_plan", { plan: p });
+  p.boot_args = p.boot_args.filter(a => a !== "-v");
+  if (S.verbose) p.boot_args.unshift("-v");
   S.screen = "efi"; S.building = true; S.buildError = ""; S.built = null; S.buildStep = 1; S.buildStart = Date.now(); render();
   try {
+    await invoke("update_plan", { plan: p });
     S.built = await invoke<BuildDone>("build", { release: !S.verbose, smbios: p.smbios });
   } catch (e) { S.buildError = String(e); }
   S.building = false;
-  if (S.built && S.returnToUsb) { S.returnToUsb = false; S.screen = "usb"; }
+  if (S.built && S.returnToUsb) S.screen = "usb";
+  S.returnToUsb = false;
   render();
 }
 
@@ -434,9 +445,10 @@ async function doWrite() {
   if (!only && !(await confirmBox(t("confirm_erase", { d: `${d.model} (${gb(d.size)})` })))) return;
   S.writing = true; S.usbPhase = only ? "write" : "download"; S.usbMsg = ""; S.usbDone = 0; S.usbTotal = 0; S.usbSpeed = 0; render();
   try {
-    S.usbRoot = await invoke<string>("write_usb", { disk: d.number, onlyEfi: only });
+    S.usbRoot = await invoke<string>("write_usb", { target: { number: d.number, uid: d.uid, size: d.size }, onlyEfi: only });
     S.usbPhase = "done";
-  } catch (e) { S.usbPhase = "error"; S.usbMsg = String(e); }
+  } catch (e) { S.usbPhase = cancelled ? "" : "error"; S.usbMsg = String(e); }
+  cancelled = false;
   S.writing = false; render();
   if (S.usbPhase === "done") loadDrives();
 }
@@ -463,18 +475,18 @@ app.addEventListener("click", async ev => {
     return render();
   }
   if (d.disk) { S.disk = Number(d.disk); const x = S.drives.find(y => y.number === S.disk); S.onlyEfi = !!x?.mac_installer; if (S.usbPhase !== "download" && S.usbPhase !== "write") S.usbPhase = ""; return render(); }
-  if (d.kext && S.plan) { syncManual(); const k = S.plan.kexts[Number(d.kext)]; k.enabled = !k.enabled; return render(); }
-  if (d.ssdt && S.plan) { syncManual(); const s = S.plan.ssdts[Number(d.ssdt)]; s.enabled = !s.enabled; return render(); }
+  if (d.kext && S.plan) { syncManual(); const k = S.plan.kexts[Number(d.kext)]; k.enabled = !k.enabled; S.built = null; return render(); }
+  if (d.ssdt && S.plan) { syncManual(); const s = S.plan.ssdts[Number(d.ssdt)]; s.enabled = !s.enabled; S.built = null; return render(); }
   switch (d.act) {
     case "menu": S.menu = !S.menu; return render();
     case "rescan": return doScan();
     case "build": return doBuild();
     case "manual": syncManual(); S.manual = !S.manual; return render();
-    case "verbose": syncManual(); S.verbose = !S.verbose; return render();
+    case "verbose": syncManual(); S.verbose = !S.verbose; S.built = null; return render();
     case "drives": return loadDrives();
     case "onlyefi": { const x = S.drives.find(y => y.number === S.disk); if (x?.esp != null && !S.writing) { S.onlyEfi = !S.onlyEfi; S.usbPhase = ""; render(); } return; }
     case "write": return doWrite();
-    case "cancel": await invoke("cancel"); return;
+    case "cancel": cancelled = true; await invoke("cancel"); return;
     case "openefi": if (S.built) openPath(S.built.out_dir); return;
     case "report": if (S.built) openPath(S.built.report); return;
     case "bgdir": S.menu = false; render(); return openPath(S.bg.dir);
@@ -498,9 +510,10 @@ app.addEventListener("click", async ev => {
   }
 });
 
-// keep inputs from re-rendering; double-click on bar toggles maximize (Windows)
-app.addEventListener("dblclick", ev => {
-  if (S.os === "windows" && isTauri && (ev.target as HTMLElement).hasAttribute("data-tauri-drag-region")) winAction("max");
+// keyboard: Enter / Space on switch rows
+app.addEventListener("keydown", ev => {
+  const el = ev.target as HTMLElement;
+  if ((ev.key === "Enter" || ev.key === " ") && el.matches("div[data-act],div[data-kext],div[data-ssdt]")) { ev.preventDefault(); el.click(); }
 });
 
 // ---------------------------------------------------------------- boot
@@ -509,6 +522,7 @@ app.addEventListener("dblclick", ev => {
   document.body.insertAdjacentHTML("afterbegin", ICONS);
   document.documentElement.lang = lang();
   try { S.os = await invoke<string>("platform"); } catch { /* ignore */ }
+  if (isTauri && (screen.availWidth < 1460 || screen.availHeight < 920)) { try { const { getCurrentWindow } = await import("@tauri-apps/api/window"); await getCurrentWindow().maximize(); } catch { /* ignore */ } }
   try { S.bg = await invoke("backgrounds"); } catch { /* ignore */ }
   listen<{ step: number; total: number; message: string }>("build-progress", p => { S.buildStep = Math.min(p.step, p.total); S.buildTotal = p.total; if (S.screen === "efi") render(); });
   listen<UsbProgress>("usb-progress", p => {

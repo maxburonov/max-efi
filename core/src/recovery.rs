@@ -38,7 +38,7 @@ fn hex_id(n: usize) -> String {
 }
 
 fn client() -> Result<reqwest::blocking::Client> {
-    Ok(reqwest::blocking::Client::builder().user_agent(UA).timeout(None).connect_timeout(std::time::Duration::from_secs(20)).build()?)
+    Ok(reqwest::blocking::Client::builder().user_agent(UA).timeout(std::time::Duration::from_secs(60)).connect_timeout(std::time::Duration::from_secs(20)).build()?)
 }
 
 /// Parse "AP: 041-..\nAU: http://..\n" into ImageInfo.
@@ -49,7 +49,7 @@ pub fn parse_info(body: &str) -> Result<ImageInfo> {
     }
     let g = |k: &str| m.get(k).cloned().unwrap_or_default();
     let info = ImageInfo { product: g("AP"), image_url: g("AU"), image_token: g("AT"), chunk_url: g("CU"), chunk_token: g("CT") };
-    if info.image_url.is_empty() || info.chunk_url.is_empty() { bail!("Apple serveri rasm manzilini bermadi"); }
+    if info.image_url.is_empty() || info.chunk_url.is_empty() || info.image_token.is_empty() || info.chunk_token.is_empty() { bail!("Apple serveri rasm manzilini bermadi"); }
     Ok(info)
 }
 
@@ -117,14 +117,22 @@ pub fn verify_chunklist(dmg: &Path, chunklist: &Path) -> Result<()> {
     let cl = fs::read(chunklist)?;
     if cl.len() < 0x24 || &cl[..4] != b"CNKL" { bail!("chunklist notoʻgʻri"); }
     let u64at = |o: usize| u64::from_le_bytes(cl[o..o + 8].try_into().unwrap());
-    let (method, count, off) = (cl[9], u64at(12), u64at(20) as usize);
-    if method != 1 { bail!("chunklist usuli qoʻllab-quvvatlanmaydi"); }
+    let header = u32::from_le_bytes(cl[4..8].try_into().unwrap());
+    let (version, method, sig_method) = (cl[8], cl[9], cl[10]);
+    let (count, off, sig) = (u64at(12), u64at(20) as usize, u64at(28) as usize);
+    if header != 0x24 || version != 1 || method != 1 || off != 0x24 { bail!("chunklist formati notoʻgʻri"); }
+    if count == 0 || count > 100_000 || sig != off + 36 * count as usize || sig > cl.len() { bail!("chunklist formati notoʻgʻri"); }
+    // Signature method 2 = SHA-256 of everything before the signature (method 1 = Apple RSA, not checked here)
+    if sig_method == 2 {
+        if cl.len() < sig + 32 || Sha256::digest(&cl[..sig]).as_slice() != &cl[sig..sig + 32] { bail!("chunklist imzosi mos emas"); }
+    }
     let mut f = fs::File::open(dmg)?;
     let mut buf = vec![];
     for i in 0..count as usize {
         let o = off + i * 36;
         if o + 36 > cl.len() { bail!("chunklist kesilgan"); }
         let size = u32::from_le_bytes(cl[o..o + 4].try_into().unwrap()) as usize;
+        if size == 0 || size > 64 << 20 { bail!("chunklist: boʻlak hajmi notoʻgʻri"); }
         buf.resize(size, 0);
         f.read_exact(&mut buf).context("BaseSystem.dmg kesilgan")?;
         if Sha256::digest(&buf).as_slice() != &cl[o + 4..o + 36] { bail!("BaseSystem.dmg buzilgan ({}-boʻlak)", i + 1); }
@@ -190,9 +198,11 @@ mod tests {
         cl.extend_from_slice(&[1, 1, 2, 0]);
         cl.extend_from_slice(&(chunks.len() as u64).to_le_bytes());
         cl.extend_from_slice(&0x24u64.to_le_bytes());
-        cl.extend_from_slice(&0u64.to_le_bytes());
+        cl.extend_from_slice(&(0x24u64 + 36 * chunks.len() as u64).to_le_bytes());
         let mut o = 0;
         for c in chunks { cl.extend_from_slice(&(c as u32).to_le_bytes()); cl.extend_from_slice(&Sha256::digest(&data[o..o + c])); o += c; }
+        let digest = Sha256::digest(&cl);
+        cl.extend_from_slice(&digest);
         fs::write(d.join("a.dmg"), &data).unwrap();
         fs::write(d.join("a.chunklist"), &cl).unwrap();
         verify_chunklist(&d.join("a.dmg"), &d.join("a.chunklist")).unwrap();

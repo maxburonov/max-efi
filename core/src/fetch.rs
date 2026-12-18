@@ -103,7 +103,7 @@ pub fn unzip(zip_path: &Path, dest: &Path) -> Result<PathBuf> {
 
 /// Find first path matching glob inside dir (e.g. "**/Release/RealtekRTL8111.kext").
 pub fn find_glob(dir: &Path, pattern: &str) -> Option<PathBuf> {
-    let pat = format!("{}/{}", dir.display(), pattern);
+    let pat = format!("{}/{}", glob::Pattern::escape(&dir.display().to_string()), pattern);
     glob::glob(&pat).ok()?.flatten().next()
 }
 

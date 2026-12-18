@@ -35,7 +35,7 @@ pub fn generate(opencore_dir: &Path, model: &str, mac: Option<&str>) -> Result<S
 /// Used only when macserial is unavailable: NOT valid for iMessage, replace later.
 pub fn placeholder(model: &str, mac: Option<&str>) -> Smbios {
     let u = uuid::Uuid::new_v4().simple().to_string().to_uppercase();
-    Smbios { model: model.into(), serial: format!("C02{}", &u[..9]), mlb: format!("C02{}", &u[..14]), uuid: uuid::Uuid::new_v4().to_string().to_uppercase(), rom: mac.map(|m| m.replace(':', "").to_uppercase()).unwrap_or_else(random_rom) }
+    Smbios { model: model.into(), serial: format!("C02{}", &u[..9]), mlb: format!("C02{}", &u[..14]), uuid: uuid::Uuid::new_v4().to_string().to_uppercase(), rom: mac.map(|m| m.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_uppercase()).unwrap_or_else(random_rom) }
 }
 
 fn random_rom() -> String {
