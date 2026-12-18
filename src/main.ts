@@ -101,6 +101,17 @@ const gb = (b: number) => (b / 1e9).toFixed(b >= 1e10 ? 0 : 1).replace(".", lang
 const mb = (b: number) => Math.round(b / 1e6);
 const shortCpu = (n: string) => n.replace(/\((R|TM)\)/g, "").replace(/\bCPU\b/, "").replace(/@.*$/, "").replace(/\s+/g, " ").replace(/^(Intel|AMD)\s+/, "").trim();
 
+/** "[code] detail" from the backend → translated text (+ technical detail where useful) */
+function errText(e: unknown): string {
+  const raw = String(e).replace(/^Error:\s*/, "");
+  const m = raw.match(/^\[(\w+)\]\s*([\s\S]*)$/);
+  if (!m) return raw;
+  const k = "e_" + m[1];
+  const tr = t(k);
+  if (tr === k) return m[2];
+  return ["diskpart", "rec_net", "scan_fail", "esp_mount"].includes(m[1]) && m[2] ? `${tr}\n\n${m[2]}` : tr;
+}
+
 function toast(msg: string) {
   let el = document.querySelector<HTMLElement>(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; document.body.appendChild(el); }
@@ -383,7 +394,7 @@ async function doScan() {
   try {
     const r = await invoke<ScanResult>("scan_this_machine");
     S.profile = r.profile; S.plan = r.plan; S.recommended = r.plan.macos; S.built = null;
-  } catch (e) { S.scanError = String(e); }
+  } catch (e) { S.scanError = errText(e); }
   S.scanning = false; render();
 }
 
@@ -393,7 +404,7 @@ async function pickMacos(v: string) {
   if (S.screen === "usb" && !(await confirmBox(t("rebuild_q", { v: `${v} ${o.name}` })))) return;
   const old = S.plan;
   try { S.plan = await invoke<Plan>("set_macos", { version: v }); }
-  catch (e) { toast(String(e)); return; }
+  catch (e) { toast(errText(e)); return; }
   if (S.manual) {
     // keep the user's kext / SSDT on-off choices by name
     for (const k of S.plan.kexts) { const was = old.kexts.find(x => x.name === k.name); if (was) k.enabled = was.enabled; }
@@ -422,7 +433,7 @@ async function doBuild() {
   try {
     await invoke("update_plan", { plan: p });
     S.built = await invoke<BuildDone>("build", { release: !S.verbose, smbios: p.smbios });
-  } catch (e) { S.buildError = String(e); }
+  } catch (e) { S.buildError = errText(e); }
   S.building = false;
   if (S.built && S.returnToUsb) S.screen = "usb";
   S.returnToUsb = false;
@@ -431,7 +442,7 @@ async function doBuild() {
 
 async function loadDrives() {
   S.drivesLoading = true; render();
-  try { S.drives = await invoke<UsbDrive[]>("list_usb"); } catch (e) { S.drives = []; toast(String(e)); }
+  try { S.drives = await invoke<UsbDrive[]>("list_usb"); } catch (e) { S.drives = []; toast(errText(e)); }
   S.drivesLoading = false;
   if (!S.drives.some(d => d.number === S.disk)) S.disk = S.drives[0]?.number ?? null;
   const d = S.drives.find(x => x.number === S.disk);
@@ -445,9 +456,9 @@ async function doWrite() {
   if (!only && !(await confirmBox(t("confirm_erase", { d: `${d.model} (${gb(d.size)})` })))) return;
   S.writing = true; S.usbPhase = only ? "write" : "download"; S.usbMsg = ""; S.usbDone = 0; S.usbTotal = 0; S.usbSpeed = 0; render();
   try {
-    S.usbRoot = await invoke<string>("write_usb", { target: { number: d.number, uid: d.uid, size: d.size }, onlyEfi: only });
+    S.usbRoot = await invoke<string>("write_usb", { target: { number: d.number, uid: d.uid, size: d.size }, onlyEfi: only, lang: lang() });
     S.usbPhase = "done";
-  } catch (e) { S.usbPhase = cancelled ? "" : "error"; S.usbMsg = String(e); }
+  } catch (e) { const c = cancelled || String(e).includes("[cancelled]"); S.usbPhase = c ? "" : "error"; S.usbMsg = errText(e); if (c) toast(t("e_cancelled")); }
   cancelled = false;
   S.writing = false; render();
   if (S.usbPhase === "done") loadDrives();
@@ -503,7 +514,7 @@ app.addEventListener("click", async ev => {
       const f = await dlg.open({ filters: [{ name: "JSON", extensions: ["json"] }] });
       if (typeof f === "string") {
         try { const r = await invoke<ScanResult>("load_profile", { path: f }); S.profile = r.profile; S.plan = r.plan; S.recommended = r.plan.macos; S.scanError = ""; S.built = null; render(); }
-        catch (e) { toast(String(e)); }
+        catch (e) { toast(errText(e)); }
       }
       return;
     }

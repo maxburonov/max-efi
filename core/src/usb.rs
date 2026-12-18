@@ -10,6 +10,7 @@
 
 use crate::fetch;
 use crate::winscan::{bus_name, powershell};
+use crate::uerr;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -101,8 +102,8 @@ pub struct Target { pub number: u32, pub uid: String, pub size: u64 }
 
 /// Re-read the disk right before touching it: same number, same physical stick, still removable and not a system disk.
 pub fn recheck(t: &Target) -> Result<UsbDrive> {
-    let d = list()?.into_iter().find(|d| d.number == t.number).context("Fleşka topilmadi yoki u tizim diski — yozilmaydi")?;
-    if d.size != t.size || d.uid != t.uid { bail!("Fleşka almashgan koʻrinadi. Roʻyxatni yangilab, qayta tanlang"); }
+    let d = list()?.into_iter().find(|d| d.number == t.number).ok_or_else(|| uerr("usb_gone", "Fleşka topilmadi yoki u tizim diski — yozilmaydi"))?;
+    if d.size != t.size || d.uid != t.uid { return Err(uerr("usb_changed", "Fleşka almashgan koʻrinadi. Roʻyxatni yangilab, qayta tanlang")); }
     Ok(d)
 }
 
@@ -113,7 +114,7 @@ pub fn pick_free_letter(used: &[String]) -> Option<char> {
 fn free_letter() -> Result<char> {
     let v = query()?;
     let used: Vec<String> = arr(&v["used"]).iter().map(st).collect();
-    pick_free_letter(&used).context("Boʻsh disk harfi yoʻq")
+    pick_free_letter(&used).ok_or_else(|| uerr("no_letter", "Boʻsh disk harfi yoʻq"))
 }
 
 fn wait_root(root: &Path) -> Result<()> {
@@ -129,8 +130,12 @@ fn diskpart(script: &str) -> Result<String> {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let out = std::process::Command::new(Path::new(&root).join(r"System32\diskpart.exe")).arg("/s").arg(&f).creation_flags(0x0800_0000).output().context("diskpart ishga tushmadi")?;
     let _ = fs::remove_file(&f);
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    if !out.status.success() { bail!("diskpart xatosi:\n{}", text.trim()); }
+    // diskpart prints in the OEM code page (866 on Russian/Uzbek Windows)
+    let text = match std::str::from_utf8(&out.stdout) { Ok(s) => s.to_string(), Err(_) => encoding_rs::IBM866.decode(&out.stdout).0.into_owned() };
+    if !out.status.success() {
+        let tail: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        return Err(uerr("diskpart", tail[tail.len().saturating_sub(3)..].join("\n")));
+    }
     Ok(text)
 }
 #[cfg(not(windows))]
@@ -156,10 +161,10 @@ pub struct WriteJob<'a> {
 /// Returns the drive root that was written (e.g. "E:\").
 pub fn write(job: &WriteJob, mut log: impl FnMut(&str)) -> Result<PathBuf> {
     let d = recheck(&job.target)?;
-    if !job.efi_dir.join("OC").join("config.plist").exists() { bail!("EFI hali yigʻilmagan"); }
+    if !job.efi_dir.join("OC").join("config.plist").exists() { return Err(uerr("no_efi", "EFI hali yigʻilmagan")); }
     match job.mode {
         Mode::Full => {
-            if d.size < 2_000_000_000 { bail!("Fleşka kamida 2 GB boʻlishi kerak"); }
+            if d.size < 2_000_000_000 { return Err(uerr("usb_small", "Fleşka kamida 2 GB boʻlishi kerak")); }
             let rec = job.recovery_dir.context("Recovery yuklanmagan")?;
             let letter = free_letter()?;
             log("Fleşka tozalanmoqda va formatlanmoqda…");
@@ -181,15 +186,15 @@ pub fn write(job: &WriteJob, mut log: impl FnMut(&str)) -> Result<PathBuf> {
             Ok(root)
         }
         Mode::EfiOnly => {
-            let part = d.esp.context("Bu fleşkada EFI boʻlimi yoʻq. Avval Mac'da createinstallmedia bilan macOS oʻrnatgichini yozing (GUID sxema)")?;
+            let part = d.esp.ok_or_else(|| uerr("usb_noesp", "Bu fleşkada EFI boʻlimi yoʻq. Avval Mac'da createinstallmedia bilan macOS oʻrnatgichini yozing (GUID sxema)"))?;
             let letter = free_letter()?;
             log("EFI boʻlimi ulanmoqda…");
             // Same partition numbers as Get-Partition (diskpart numbering can differ)
             powershell(&format!("$ErrorActionPreference='Stop'; Add-PartitionAccessPath -DiskNumber {} -PartitionNumber {} -AccessPath '{}:\\'", d.number, part, letter))
-                .context("EFI boʻlimiga harf berib boʻlmadi")?;
+                .map_err(|e| uerr("esp_mount", e))?;
             let root = PathBuf::from(format!("{}:\\", letter));
             let res = (|| -> Result<()> {
-                wait_root(&root).context("EFI boʻlimi ochilmadi (FAT32 emas boʻlishi mumkin)")?;
+                wait_root(&root).map_err(|_| uerr("esp_mount", "EFI boʻlimi ochilmadi (FAT32 emas boʻlishi mumkin)"))?;
                 log("EFI yozilmoqda…");
                 let dst = root.join("EFI");
                 if dst.exists() {

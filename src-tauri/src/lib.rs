@@ -113,9 +113,9 @@ async fn list_usb() -> Result<Vec<usb::UsbDrive>, String> {
 struct UsbProgress { phase: String, message: String, done: u64, total: u64, speed: f64 }
 
 #[tauri::command]
-async fn write_usb(app: AppHandle, st: State<'_, AppState>, target: usb::Target, only_efi: bool) -> Result<String, String> {
-    let out = st.built.lock().unwrap().clone().ok_or("Avval EFI yigʻing")?;
-    let macos = st.plan.lock().unwrap().as_ref().map(|p| p.macos.clone()).ok_or("reja yoʻq")?;
+async fn write_usb(app: AppHandle, st: State<'_, AppState>, target: usb::Target, only_efi: bool, lang: String) -> Result<String, String> {
+    let out = st.built.lock().unwrap().clone().ok_or("[no_efi] Avval EFI yigʻing")?;
+    let (macos, bios_lines) = st.plan.lock().unwrap().as_ref().map(|p| (p.macos.clone(), p.bios.clone())).ok_or("reja yoʻq")?;
     let cancel = st.cancel.clone();
     cancel.store(false, Ordering::Relaxed);
     let app2 = app.clone();
@@ -125,14 +125,14 @@ async fn write_usb(app: AppHandle, st: State<'_, AppState>, target: usb::Target,
         };
         // Check the stick before the long download (right stick, big enough)
         let d = usb::recheck(&target)?;
-        if !only_efi && d.size < 2_000_000_000 { anyhow::bail!("Fleşka kamida 2 GB boʻlishi kerak"); }
+        if !only_efi && d.size < 2_000_000_000 { return Err(maxefi::uerr("usb_small", "Fleşka kamida 2 GB boʻlishi kerak")); }
         // Download first: the stick is erased only after Recovery is safely on disk.
         let rec = if only_efi { None } else {
             emit("download", "Apple serveriga ulanmoqda…", 0, 0, 0.0);
             Some(recovery::fetch(&macos, &cancel, &mut |p| emit("download", &p.file, p.done, p.total, p.speed))?)
         };
-        if cancel.load(Ordering::Relaxed) { anyhow::bail!("Bekor qilindi"); }
-        let bios = std::fs::read_to_string(out.join("MaxEFI-BIOS.txt")).unwrap_or_default();
+        if cancel.load(Ordering::Relaxed) { return Err(maxefi::uerr("cancelled", "Bekor qilindi")); }
+        let bios = maxefi::bios::text(&bios_lines, &lang);
         let job = usb::WriteJob {
             target,
             mode: if only_efi { usb::Mode::EfiOnly } else { usb::Mode::Full },

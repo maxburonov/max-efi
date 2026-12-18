@@ -187,7 +187,7 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
     say!("Hisobot…");
     hw.save(&opts.out_dir.join("MaxEFI-profile.json"))?;
     fs::write(opts.out_dir.join("MaxEFI-plan.json"), serde_json::to_string_pretty(plan)?)?;
-    fs::write(opts.out_dir.join("MaxEFI-BIOS.txt"), plan.bios.join("\r\n"))?;
+    fs::write(opts.out_dir.join("MaxEFI-BIOS.txt"), crate::bios::text(&plan.bios, "uz"))?;
     let rep = opts.out_dir.join("MaxEFI-Report.html");
     report::write_html(&rep, hw, plan, &sm, &oc_tag, &kext_versions, &ssdt_files, &ocv_out, ocv_ok, &log_lines)?;
 

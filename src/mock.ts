@@ -32,7 +32,7 @@ export async function mockInvoke(cmd: string, a: Record<string, unknown> = {}): 
       cancelled = false;
       const total = 720_000_000; const stop = Number(q.get("dlstop") ?? 101);
       for (let i = 0; i <= 100; i += 4) {
-        if (cancelled) throw "Bekor qilindi";
+        if (cancelled) throw "[cancelled] Bekor qilindi";
         emit("usb-progress", { phase: "download", message: "BaseSystem.dmg", done: total * i / 100, total, speed: 12.4e6 });
         if (i >= stop) await new Promise(() => {});
         await sleep(80);

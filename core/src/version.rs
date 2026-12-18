@@ -17,7 +17,7 @@ pub struct MacOs {
 
 pub fn all() -> Vec<MacOs> {
     vec![
-        m("10.15", "Catalina", 19, "Mac-00BE6ED71E35EB86", "default"),
+        m("10.15", "Catalina", 19, "Mac-CFF7D910A743CAAF", "default"),
         m("11", "Big Sur", 20, "Mac-2BD1B31983FE1663", "default"),
         m("12", "Monterey", 21, "Mac-E43C1C25D4880AD6", "default"),
         m("13", "Ventura", 22, "Mac-B4831CEBD52A0C4C", "default"),
@@ -28,7 +28,9 @@ pub fn all() -> Vec<MacOs> {
 }
 
 fn m(v: &str, n: &str, k: u32, b: &str, os: &str) -> MacOs {
-    MacOs { version: v.into(), name: n.into(), kernel: k, board_id: b.into(), mlb: "00000000000000000".into(), os: os.into() }
+    // OpenCorePkg recovery_urls.txt: Catalina needs a product MLB, newer ones the zero MLB
+    let mlb = if v == "10.15" { "00000000000PHCD00" } else { "00000000000000000" };
+    MacOs { version: v.into(), name: n.into(), kernel: k, board_id: b.into(), mlb: mlb.into(), os: os.into() }
 }
 
 pub fn by_version(v: &str) -> Option<MacOs> {

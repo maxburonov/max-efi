@@ -58,16 +58,27 @@ impl Fetcher {
         let dir = self.cache.join("dl");
         fs::create_dir_all(&dir)?;
         let p = dir.join(name);
-        if p.exists() && p.metadata().map(|m| m.len() > 0).unwrap_or(false) { return Ok(p); }
+        let cached = p.exists() && p.metadata().map(|m| m.len() > 0).unwrap_or(false);
+        // Names like OcBinaryData-master.zip or SSDT-EC.aml never change between versions: refresh weekly
+        let stale = p.metadata().and_then(|m| m.modified()).map(|t| t.elapsed().map(|e| e.as_secs() > 7 * 86400).unwrap_or(false)).unwrap_or(false);
+        if cached && (!stale || self.offline) { return Ok(p); }
         if self.offline { anyhow::bail!("offline: {} keshda yoʻq", name); }
+        if cached {
+            return match self.fetch_to(url, name, &p) { Ok(()) => Ok(p), Err(_) => { self.say(format!("! {} — yangilab boʻlmadi, kesh ishlatildi", name)); Ok(p) } };
+        }
+        self.fetch_to(url, name, &p)?;
+        Ok(p)
+    }
+
+    fn fetch_to(&mut self, url: &str, name: &str, p: &Path) -> Result<()> {
         self.say(format!("↓ {}", name));
         let mut r = self.client.get(url).send()?.error_for_status()?;
         let mut buf = Vec::new();
         r.read_to_end(&mut buf)?;
         let tmp = p.with_extension("part");
         fs::write(&tmp, &buf)?;
-        fs::rename(&tmp, &p)?;
-        Ok(p)
+        fs::rename(&tmp, p)?;
+        Ok(())
     }
 
     pub fn fetch_release(&mut self, repo: &str, asset_re: &str) -> Result<(PathBuf, String)> {

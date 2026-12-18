@@ -10,6 +10,7 @@ pub mod scan;
 pub mod winscan;
 pub mod recovery;
 pub mod usb;
+pub mod bios;
 pub mod rules;
 pub mod plan;
 pub mod fetch;
@@ -70,4 +71,10 @@ pub fn quiet_cmd<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command
         c.creation_flags(0x0800_0000);
     }
     c
+}
+
+/// User-facing error with a stable code the UI translates: "[code] Uzbek text".
+/// The text after the code is the fallback shown when the UI has no translation.
+pub fn uerr(code: &str, text: impl std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!("[{}] {}", code, text)
 }

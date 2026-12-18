@@ -67,7 +67,7 @@ pub fn powershell(script: &str) -> Result<String> {
         .output()
         .context("PowerShell ishga tushmadi")?;
     if !out.status.success() {
-        anyhow::bail!("PowerShell xatosi: {}", String::from_utf8_lossy(&out.stderr).trim());
+        return Err(crate::uerr("scan_fail", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim_start_matches('\u{feff}').to_string())
 }
