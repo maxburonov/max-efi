@@ -7,13 +7,13 @@ import "./style.css";
 import { t, lang, setLang, LANG_NAMES, type Lang } from "./i18n";
 import { ICONS, ic } from "./icons";
 import { S, SETUP, bridge, invoke, listen, isTauri, setRender, setAccent, reachable, done, go, back, forward, esc, pcName, pcSummary, pcArt, openPath, type Page, type UsbProgress } from "./core";
-import { PAGES, ACTIONS, doScan, loadDrives, syncManual } from "./pages";
+import { PAGES, ACTIONS, PORTS, doScan, loadDrives, loadPorts, syncManual } from "./pages";
 
 const app = document.getElementById("app")!;
 
 const NAV: Record<Page, [string, string]> = {
   check: ["scan", "p_check"], choose: ["layers", "p_choose"], build: ["hammer", "p_build"], usb: ["usb", "p_usb"], install: ["down", "p_install"], after: ["circk", "p_after"],
-  guide: ["book", "p_guide"], report: ["doc", "p_report"], help: ["help", "p_help"], settings: ["gear", "p_settings"],
+  guide: ["book", "p_guide"], report: ["doc", "p_report"], help: ["help", "p_help"], settings: ["gear", "p_settings"], ports: ["usbp", "p_ports"],
 };
 
 function navBtn(p: Page, quiet = false) {
@@ -70,6 +70,7 @@ ACTIONS.go = el => {
   if (S.page === "choose") syncManual();
   go(p);
   if (p === "usb" && !S.drivesLoaded) loadDrives();
+  if (p === "ports") { loadPorts(); clearInterval(PORTS.timer); PORTS.timer = window.setInterval(() => { if (S.page === "ports") loadPorts(); else clearInterval(PORTS.timer); }, 2000); }
   if (p === "settings") invoke("app_info").then(i => { S.info = i as never; render(); }).catch(() => {});
 };
 ACTIONS.hist_back = () => { if (S.page === "choose") syncManual(); back(); };

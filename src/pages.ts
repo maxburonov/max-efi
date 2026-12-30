@@ -44,8 +44,9 @@ export function viewCheck(): View {
     return `<button class="row ${i === S.part ? "sel" : ""}" data-act="part" data-i="${i}"><span class="ico">${ic(icn)}</span><div class="t"><b>${esc(lbl ? t(lbl) : c.category)}</b><small>${esc(cleanName(c))}</small></div><div class="r"><span class="${stCls(c.status)}">${stText(c.status)}</span>${dot(c.status)}</div></button>`;
   }).join("");
   const sel = items[S.part];
+  const portsBtn = sel?.category === "usb" ? `<div style="margin-top:12px"><button class="btn sm" data-act="go" data-p="ports">${t("ports_open")}</button></div>` : "";
   const box = sel
-    ? `<div class="info ${sel.status === "bad" ? "bad" : sel.status === "warn" ? "warn" : ""}">${ic(sel.status === "ok" ? "info" : "warn")}<div><b>${esc(t(catOf(sel)[1] || "cat_board"))}: ${esc(sel.badge)}</b><p>${esc(sel.detail)}</p></div></div>`
+    ? `<div class="info ${sel.status === "bad" ? "bad" : sel.status === "warn" ? "warn" : ""}">${ic(sel.status === "ok" ? "info" : "warn")}<div><b>${esc(t(catOf(sel)[1] || "cat_board"))}: ${esc(sel.badge)}</b><p>${esc(sel.detail)}</p>${portsBtn}</div></div>`
     : p.warnings.length ? `<div class="info warn">${ic("warn")}<div><b>${t("note")}</b><p>${esc(p.warnings[0])}</p></div></div>`
     : `<div class="info ok">${ic("circk")}<div><b>${t("all_good_t")}</b><p>${t("all_good_p")}</p></div></div>`;
   const body = `<div class="split"><div class="stage"><img class="hero" src="${pcArt()}" alt=""><div class="cap"><b>${esc(pcName())}</b><small>${esc(pcSummary())}</small></div></div>
@@ -461,7 +462,39 @@ ACTIONS.clearcache = async () => {
   try { await invoke("clear_cache"); S.info = await invoke("app_info"); toast(t("cleared")); render(); } catch (e) { toast(errText(e)); }
 };
 
+// ================================================================ USB ports (from the check page)
+interface MapPort { name: string; port: number; connector: number; note: string }
+interface MapCtl { acpi_name: string; vendor: string; device: string; name: string; ports: MapPort[]; left_out: MapPort[] }
+interface Host { vendor: string; device: string; name: string; kind: string; acpi: string; ports: { number: number; usb2: boolean; usb3: boolean; user: boolean; type_c: boolean; companion: number; device: { vendor: string; product: string; class: number; speed: number } | null }[] }
+export const PORTS = { map: null as { controllers: MapCtl[] } | null, hosts: [] as Host[], timer: 0 };
+
+const connName = (c: number) => t(c === 255 ? "pc_internal" : c === 9 || c === 10 ? "pc_typec" : c === 3 ? "pc_usb3" : "pc_usb2");
+export function viewPorts(): View {
+  const m = PORTS.map;
+  if (!m) return { title: t("p_ports"), body: `<div class="center"><div class="bigspin"></div></div>`, full: true };
+  const blocks = m.controllers.map(c => {
+    const host = PORTS.hosts.find(h => h.vendor === c.vendor && h.device === c.device) ?? PORTS.hosts.find(h => h.kind === "xhci");
+    const live = (n: number) => host?.ports.find(p => p.number === n)?.device ?? null;
+    const row = (p: MapPort, inMap: boolean) => {
+      const d = live(p.port);
+      return `<div class="row"><span class="ico">${ic(p.connector === 255 ? "bt" : "usbp")}</span><div class="t"><b class="n">${esc(p.name || "—")} · ${t("port_n", { n: p.port })}</b><small>${esc(connName(p.connector))}${d ? ` · <span class="good">${t("port_now", { id: `${d.vendor}:${d.product}` })}</span>` : ""}</small></div>
+        <div class="r">${inMap ? `<span>${t("in_map")}</span>${dot("ok")}` : `<span class="care">${t("not_in_map")}</span>${dot("warn")}`}</div></div>`;
+    };
+    return `<div class="ttl" style="margin-top:20px">${esc(c.name || "USB")} <span class="soft" style="font-weight:400">· ${esc(c.acpi_name)} · ${t("n_ports", { n: c.ports.length })}</span></div>
+      <div class="group">${c.ports.map(p => row(p, true)).join("")}${c.left_out.map(p => row(p, false)).join("")}</div>`;
+  }).join("");
+  const body = `<h1>${t("ports_t")}</h1><div class="sub">${t("ports_s")}</div>
+    <div class="info" style="margin-top:18px">${ic("usb")}<div><b>${t("ports_try_t")}</b><p>${t("ports_try_p")}</p></div></div>
+    ${blocks || `<div class="empty" style="margin-top:18px"><b>${t("ports_none_t")}</b>${t("ports_none_p")}</div>`}`;
+  return { title: t("p_ports"), sub: pcName(), body, foot: `<span class="msg">${t("ports_foot")}</span><button class="btn" data-act="hist_back">${t("back")}</button>` };
+}
+export async function loadPorts() {
+  try { const v = await invoke<{ map: { controllers: MapCtl[] }; hosts: Host[] }>("usb_ports"); PORTS.map = v.map; PORTS.hosts = v.hosts; } catch (e) { toast(errText(e)); PORTS.map = { controllers: [] }; }
+  if (S.page === "ports") render();
+}
+
 export const PAGES: Record<Page, () => View> = {
+  ports: viewPorts,
   check: viewCheck, choose: viewChoose, build: viewBuild, usb: viewUsb, install: viewInstall, after: viewAfter,
   guide: viewGuide, report: viewReport, help: viewHelp, settings: viewSettings,
 };

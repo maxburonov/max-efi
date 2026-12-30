@@ -22,7 +22,7 @@ $fw   = (Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control' -Name PEFirmw
 $all  = @(Get-PnpDevice -PresentOnly)
 $pciDevs = @($all | Where-Object { $_.InstanceId -like 'PCI\*' })
 $props = @{}
-foreach ($p in @($pciDevs | Get-PnpDeviceProperty -KeyName DEVPKEY_Device_LocationPaths,DEVPKEY_Device_CompatibleIds,DEVPKEY_Device_BusNumber,DEVPKEY_Device_Address)) {
+foreach ($p in @($pciDevs | Get-PnpDeviceProperty -KeyName DEVPKEY_Device_LocationPaths,DEVPKEY_Device_CompatibleIds,DEVPKEY_Device_BusNumber,DEVPKEY_Device_Address,DEVPKEY_Device_BiosDeviceName)) {
   if (-not $props.ContainsKey($p.InstanceId)) { $props[$p.InstanceId] = @{} }
   $props[$p.InstanceId][$p.KeyName] = $p.Data
 }
@@ -33,9 +33,17 @@ foreach ($d in $pciDevs) {
     id = [string]$d.InstanceId; name = [string]$d.FriendlyName; cls = [string]$d.Class
     loc = @($h['DEVPKEY_Device_LocationPaths'] | ForEach-Object { [string]$_ })
     compat = @($h['DEVPKEY_Device_CompatibleIds'] | ForEach-Object { [string]$_ })
-    bus = [int64]$h['DEVPKEY_Device_BusNumber']; addr = [int64]$h['DEVPKEY_Device_Address']
+    bus = [int64]$h['DEVPKEY_Device_BusNumber']; addr = [int64]$h['DEVPKEY_Device_Address']; acpi = [string]$h['DEVPKEY_Device_BiosDeviceName']
   }
 }
+$acpiDevs = @($all | Where-Object { $_.InstanceId -like 'ACPI\*' })
+$aprops = @{}
+foreach ($p in @($acpiDevs | Get-PnpDeviceProperty -KeyName DEVPKEY_Device_BiosDeviceName,DEVPKEY_Device_HardwareIds)) {
+  if (-not $aprops.ContainsKey($p.InstanceId)) { $aprops[$p.InstanceId] = @{} }
+  $aprops[$p.InstanceId][$p.KeyName] = $p.Data
+}
+$acpi = @($acpiDevs | ForEach-Object { $h = $aprops[$_.InstanceId]; if (-not $h) { $h = @{} }
+  [pscustomobject]@{ id = [string]$_.InstanceId; cls = [string]$_.Class; path = [string]$h['DEVPKEY_Device_BiosDeviceName']; hw = @($h['DEVPKEY_Device_HardwareIds'] | ForEach-Object { [string]$_ }) } })
 $hda = @($all | Where-Object { $_.InstanceId -like 'HDAUDIO\FUNC_01*' -or $_.InstanceId -like 'INTELAUDIO\FUNC_01*' } | ForEach-Object { [string]$_.InstanceId })
 $bt  = @($all | Where-Object { $_.Class -eq 'Bluetooth' -and $_.InstanceId -like 'USB\VID_*' } | ForEach-Object { [pscustomobject]@{ id = [string]$_.InstanceId; name = [string]$_.FriendlyName } })
 $disks = @(Get-Disk | ForEach-Object { [pscustomobject]@{ number = [int]$_.Number; name = [string]$_.FriendlyName; size = [int64]$_.Size; bus = [string]$_.BusType; boot = [bool]$_.IsBoot; system = [bool]$_.IsSystem; style = [string]$_.PartitionStyle } })
@@ -46,7 +54,7 @@ $nics = @(Get-NetAdapter -Physical | Sort-Object ifIndex | ForEach-Object { [psc
   board = [pscustomobject]@{ manufacturer = [string]$bb.Manufacturer; product = [string]$bb.Product; bios_vendor = [string]$bios.Manufacturer; bios_version = [string]$bios.SMBIOSBIOSVersion; bios_date = $(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' }); chassis = @($enc.ChassisTypes | ForEach-Object { [int]$_ }); fw = [int]$fw }
   memory = [int64]$cs.TotalPhysicalMemory
   dimms = [int64](@(Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum)[0].Sum)
-  pci = $pci; hda = $hda; bt = $bt; disks = $disks; parts = $parts; nics = $nics
+  pci = $pci; acpi = $acpi; hda = $hda; bt = $bt; disks = $disks; parts = $parts; nics = $nics
 } | ConvertTo-Json -Depth 6 -Compress
 "#;
 
@@ -183,7 +191,7 @@ pub fn parse(v: &Value) -> HardwareProfile {
         let bus = d["bus"].as_u64().unwrap_or(0);
         let a = d["addr"].as_u64().unwrap_or(0);
         let addr = format!("{:02x}:{:02x}.{:x}", bus, a >> 16, a & 0xffff);
-        let pd = PciDevice { addr, vendor: vendor.chars().take(4).collect(), device: device.chars().take(4).collect(), subsys_vendor: sv, subsys_device: sd, class, name: s(&d["name"]), path };
+        let pd = PciDevice { addr, vendor: vendor.chars().take(4).collect(), device: device.chars().take(4).collect(), subsys_vendor: sv, subsys_device: sd, class, name: s(&d["name"]), path, acpi: s(&d["acpi"]) };
         match pd.class.as_str() {
             "0300" | "0380" | "0302" => p.gpus.push(pd.clone()),
             "0403" => p.audio_controllers.push(pd.clone()),
@@ -195,6 +203,19 @@ pub fn parse(v: &Value) -> HardwareProfile {
         if !p.all_pci.iter().any(|x| x.addr == pd.addr && x.vendor == pd.vendor) { p.all_pci.push(pd); }
     }
     p.all_pci.sort_by(|a, b| a.addr.cmp(&b.addr));
+
+    for a in arr(&v["acpi"]) {
+        let path = s(&a["path"]);
+        // "ACPI\PNP0C09" / "ACPI\GenuineIntel_-_Intel64…" — hardware ids first, then the instance id
+        let hw = arr(&a["hw"]).iter().map(s).chain(std::iter::once(s(&a["id"])))
+            .find_map(|x| x.strip_prefix("ACPI\\").map(|r| r.split('\\').next().unwrap_or("").to_string()))
+            .unwrap_or_default();
+        let class = s(&a["cls"]);
+        let hid = if class.eq_ignore_ascii_case("Processor") && !hw.starts_with("ACPI0007") { "ACPI0007".to_string() } else { hw.to_uppercase() };
+        if !hid.is_empty() && !p.acpi.iter().any(|x| x.path == path && x.hid == hid) {
+            p.acpi.push(AcpiDevice { hid, path, class });
+        }
+    }
 
     for h in arr(&v["hda"]) {
         let id = s(&h);
@@ -294,6 +315,11 @@ mod tests {
                 {"id": "PCI\\VEN_10EC&DEV_8168&SUBSYS_E0001458&REV_0C\\01", "name": "Realtek PCIe GbE Family Controller", "cls": "Net",
                  "loc": ["PCIROOT(0)#PCI(1C02)#PCI(0000)"], "compat": ["PCI\\CC_020000"], "bus": 3, "addr": 0}
             ],
+            "acpi": [
+                {"id": "ACPI\\PNP0C09\\0", "cls": "System", "path": "\\_SB.PCI0.LPCB.EC0", "hw": ["ACPI\\PNP0C09", "*PNP0C09"]},
+                {"id": "ACPI\\GENUINEINTEL_-_INTEL64_FAMILY_6_MODEL_60\\_0", "cls": "Processor", "path": "\\_PR_.CPU0", "hw": ["ACPI\\GenuineIntel_-_Intel64_Family_6_Model_60", "*GenuineIntel_-_Intel64_Family_6"]},
+                {"id": "ACPI\\PNP0B00\\4&1", "cls": "System", "path": "\\_SB.PCI0.LPCB.RTC", "hw": "ACPI\\PNP0B00"}
+            ],
             "hda": ["HDAUDIO\\FUNC_01&VEN_10EC&DEV_0900&SUBSYS_1458A182&REV_1000\\4&1", "HDAUDIO\\FUNC_01&VEN_8086&DEV_2807&SUBSYS_80860101&REV_1000\\4&2"],
             "bt": {"id": "USB\\VID_8087&PID_07DC\\5&1", "name": "Intel(R) Wireless Bluetooth(R)"},
             "disks": [{"number": 0, "name": "Samsung SSD 860 EVO 500GB", "size": 500107862016i64, "bus": "SATA", "boot": true, "system": true, "style": "GPT"},
@@ -320,5 +346,8 @@ mod tests {
         assert!(p.storage[0].has_esp && p.storage[0].has_windows && !p.storage[0].removable);
         assert!(p.storage[1].removable);
         assert_eq!(p.primary_mac().unwrap(), "1c:1b:0d:aa:bb:cc");
+        assert_eq!(p.acpi_path("PNP0C09"), Some("\\_SB.PCI0.LPCB.EC0"));
+        assert_eq!(p.acpi_path("ACPI0007"), Some("\\_PR_.CPU0"));
+        assert_eq!(p.acpi_path("PNP0B00"), Some("\\_SB.PCI0.LPCB.RTC"));
     }
 }

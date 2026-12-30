@@ -284,6 +284,19 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
         if bad_nvme { warnings.push(format!("{}: macOS'da ishlamaydigan NVMe", d.model)); }
     }
 
+    // -------- USB ports
+    let usb_map = crate::usbports::make_map(hw);
+    if !usb_map.is_empty() {
+        let n = usb_map.port_count();
+        let cut: usize = usb_map.controllers.iter().map(|c| c.left_out.len()).sum();
+        let name = format!("{} ta port, {} ta kontroller", n, usb_map.controllers.len());
+        if cut > 0 {
+            push(&mut compat, "usb", &name, Status::Ok, "Xarita tuziladi", &format!("macOS bitta kontrollerda 15 tadan koʻp portni ishlatmaydi. {} ta port xaritaga kirmadi (asosan USB3 rozetkalarning USB2 yarmi) — bu rozetkalar USB3 tezligida ishlaydi.", cut));
+        } else {
+            push(&mut compat, "usb", &name, Status::Ok, "Xarita tuziladi", "Har bir rozetka va ichki qurilmalar (Bluetooth) shu kompyuter uchun xaritaga yoziladi.");
+        }
+    }
+
     // -------- macOS options
     let user_igpu_only = !dgpu_ok && !dgpu_patched;
     let igpu_root_from = igpu.as_ref().and_then(|r| r["root_patch_from"].as_str().map(String::from));
@@ -364,7 +377,11 @@ pub fn make_plan(hw: &HardwareProfile, rules: &Rules, target: Option<&str>) -> R
     for k in strs(&gen["extra_kexts"]) { add_kext(&mut kexts, rules, &k, "CPU avlodi uchun"); }
     if hw.has_nvme() { add_kext(&mut kexts, rules, "NVMeFix", "NVMe quvvat boshqaruvi"); }
     if !hw.has_avx2() && version::ge(&chosen, "13") { add_kext(&mut kexts, rules, "CryptexFixup", "AVX2 yoʻq (macOS 13+)"); }
-    add_kext(&mut kexts, rules, "USBToolBox", "USB port xaritasi");
+    if hw.usb_hosts.iter().any(|h| h.kind == "xhci" && !h.ports.is_empty()) {
+        kexts.push(KextChoice { name: "USBMap".into(), reason: "USB port xaritasi — shu kompyuter uchun yozilgan".into(), enabled: true, order: 90 });
+    } else {
+        add_kext(&mut kexts, rules, "USBToolBox", "USB port xaritasi");
+    }
     if hw.laptop {
         add_kext(&mut kexts, rules, "VoodooPS2Controller", "Klaviatura/touchpad (PS2)");
         add_kext(&mut kexts, rules, "VoodooI2C", "I2C touchpad");
@@ -522,6 +539,16 @@ mod tests {
     fn rules() -> Rules { Rules::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../rules"))).unwrap() }
     fn hw(name: &str) -> HardwareProfile { serde_json::from_str(&std::fs::read_to_string(format!("{}/../tests/{}", env!("CARGO_MANIFEST_DIR"), name)).unwrap()).unwrap() }
 
+    #[test]
+    fn usb_ports_give_own_map_instead_of_usbtoolbox() {
+        let mut h = hw("haswell.json");
+        assert!(make_plan(&h, &rules(), Some("13")).unwrap().kexts.iter().any(|k| k.name == "USBToolBox"));
+        h.usb_hosts = vec![crate::profile::UsbHost { vendor: "8086".into(), device: "8CB1".into(), kind: "xhci".into(), acpi: "\\_SB_.PCI0.XHC_".into(),
+            ports: (1..=6).map(|n| crate::profile::UsbPort { number: n, usb2: n <= 4, usb3: n > 4, user: true, ..Default::default() }).collect(), ..Default::default() }];
+        let p = make_plan(&h, &rules(), Some("13")).unwrap();
+        assert!(p.kexts.iter().any(|k| k.name == "USBMap") && !p.kexts.iter().any(|k| k.name == "USBToolBox"));
+        assert!(p.compat.iter().any(|c| c.category == "usb"));
+    }
     #[test]
     fn booter_key_spelling() {
         let p = make_plan(&hw("haswell.json"), &rules(), Some("13")).unwrap();

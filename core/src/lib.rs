@@ -11,6 +11,8 @@ pub mod winscan;
 pub mod recovery;
 pub mod usb;
 pub mod bios;
+pub mod usbports;
+pub mod aml;
 pub mod rules;
 pub mod plan;
 pub mod fetch;

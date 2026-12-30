@@ -91,7 +91,17 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
     say!("Kext'lar yuklanmoqda ({} ta)…", plan.kexts.len());
     let mut kext_entries: Vec<KextEntry> = vec![];
     let mut kext_versions: Vec<(String, String)> = vec![];
+    let model = opts.smbios_model.clone().unwrap_or(plan.smbios.clone());
     for k in plan.kexts.iter().filter(|k| k.enabled) {
+        if k.name == "USBMap" {
+            // written here for this PC's ports, nothing to download
+            let map = crate::usbports::make_map(hw);
+            if crate::usbports::write_kext(&map, &model, &oc.join("Kexts"))? {
+                kext_entries.push(KextEntry { bundle: "USBMap.kext".into(), executable: String::new(), plist: "Contents/Info.plist".into(), comment: format!("USB xarita: {} port", map.port_count()), min_kernel: String::new(), max_kernel: String::new() });
+                kext_versions.push(("USBMap".into(), "Max EFI".into()));
+            }
+            continue;
+        }
         let rule = match rules.kext(&k.name) { Some(r) => r, None => { log_lines.push(format!("! qoida yoʻq: {}", k.name)); continue; } };
         // resolve source archive (own or parent's)
         let (src_name, src_rule) = match rule["from"].as_str() { Some(p) => (p.to_string(), rules.kext(p).unwrap()), None => (k.name.clone(), rule.clone()) };
@@ -138,6 +148,18 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
     let base = rules.ssdt["base_url"].as_str().unwrap_or("");
     let mut ssdt_files = vec![];
     for s in plan.ssdts.iter().filter(|s| s.enabled) {
+        // Written for this PC's own ACPI names when Windows told them
+        if let Some((out_name, bytes)) = crate::aml::generate(&s.name, hw, &plan.cpu_gen) {
+            fs::write(oc.join("ACPI").join(&out_name), bytes)?;
+            log_lines.push(format!("{}: shu kompyuter uchun yozildi", out_name));
+            ssdt_files.push(out_name);
+            continue;
+        }
+        let have_acpi = !hw.acpi.is_empty();
+        if have_acpi && (s.name == "SSDT-AWAC" || s.name == "SSDT-RTC0") {
+            log_lines.push(format!("{}: bu kompyuterga kerak emas (AWAC yoʻq, RTC bor)", s.name));
+            continue;
+        }
         let r = match rules.ssdt(&s.name) { Some(r) => r, None => continue };
         let file = if hw.laptop { r["laptop_file"].as_str().or(r["file"].as_str()) } else { r["file"].as_str() };
         let file = match file { Some(f) => f, None => { log_lines.push(format!("! {} yaratilishi kerak (ssdtPRGen) — oʻtkazib yuborildi", s.name)); continue; } };

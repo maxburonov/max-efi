@@ -14,7 +14,7 @@ pub fn scan() -> Result<HardwareProfile> {
     } else if cfg!(target_os = "macos") {
         scan_macos()?
     } else if cfg!(windows) {
-        crate::winscan::scan()?
+        { let mut p = crate::winscan::scan()?; p.usb_hosts = crate::usbports::read(); p }
     } else {
         anyhow::bail!("Bu platformada skaner yoʻq");
     };
@@ -98,7 +98,7 @@ fn scan_linux() -> Result<HardwareProfile> {
             let class = class_raw.trim_start_matches("0x").chars().take(4).collect::<String>().to_uppercase();
             let name = names.get(&addr).cloned().unwrap_or_default();
             let path = sysfs_devpath(&dir);
-            let d = PciDevice { addr, vendor, device, subsys_vendor: sv, subsys_device: sd, class, name, path };
+            let d = PciDevice { addr, vendor, device, subsys_vendor: sv, subsys_device: sd, class, name, path, acpi: String::new() };
             match d.class.as_str() {
                 "0300" | "0380" | "0302" => p.gpus.push(d.clone()),
                 "0403" => p.audio_controllers.push(d.clone()),

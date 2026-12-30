@@ -177,6 +177,18 @@ fn load_backgrounds() -> Backgrounds {
     Backgrounds { dir: dir.display().to_string(), images }
 }
 
+#[derive(Serialize)]
+struct UsbView { map: maxefi::usbports::UsbMap, hosts: Vec<maxefi::profile::UsbHost> }
+
+/// The USB map that the build writes, plus the ports as Windows sees them now (re-read each call).
+#[tauri::command]
+async fn usb_ports(st: State<'_, AppState>) -> Result<UsbView, String> {
+    let hw = st.profile.lock().unwrap().clone().ok_or("avval skaner")?;
+    let live = tauri::async_runtime::spawn_blocking(maxefi::usbports::read).await.map_err(|e| e.to_string())?;
+    let map = maxefi::usbports::make_map(&hw);
+    Ok(UsbView { map, hosts: if live.is_empty() { hw.usb_hosts } else { live } })
+}
+
 #[tauri::command]
 fn save_text(path: String, text: String) -> Result<(), String> { std::fs::write(path, text).map_err(|e| e.to_string()) }
 
@@ -226,7 +238,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, set_macos, update_plan, save_profile, build, list_usb, write_usb, cancel, backgrounds, platform, bios_list, app_info, clear_cache, save_text])
+        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, set_macos, update_plan, save_profile, build, list_usb, write_usb, cancel, backgrounds, platform, bios_list, app_info, clear_cache, save_text, usb_ports])
         .run(tauri::generate_context!())
         .expect("Max EFI ishga tushmadi");
 }
