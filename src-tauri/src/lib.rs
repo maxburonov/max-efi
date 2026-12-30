@@ -178,14 +178,55 @@ fn load_backgrounds() -> Backgrounds {
 }
 
 #[tauri::command]
+fn save_text(path: String, text: String) -> Result<(), String> { std::fs::write(path, text).map_err(|e| e.to_string()) }
+
+#[tauri::command]
 fn platform() -> String { std::env::consts::OS.into() }
+
+/// BIOS checklist of the current plan in the UI language.
+#[tauri::command]
+fn bios_list(st: State<AppState>, lang: String) -> Vec<String> {
+    st.plan.lock().unwrap().as_ref().map(|p| p.bios.iter().map(|l| maxefi::bios::translate(l, &lang)).collect()).unwrap_or_default()
+}
+
+#[derive(Serialize)]
+struct AppInfo { version: String, cache_dir: String, cache_mb: f64, efi_dir: String, backgrounds_dir: String }
+
+fn dir_size(p: &std::path::Path) -> u64 {
+    std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| {
+        let m = e.metadata().ok();
+        if m.as_ref().map(|m| m.is_dir()).unwrap_or(false) { dir_size(&e.path()) } else { m.map(|m| m.len()).unwrap_or(0) }
+    }).sum()).unwrap_or(0)
+}
+
+#[tauri::command]
+async fn app_info(app: AppHandle) -> AppInfo {
+    let cache = maxefi::cache_dir();
+    let c2 = cache.clone();
+    let size = tauri::async_runtime::spawn_blocking(move || dir_size(&c2)).await.unwrap_or(0);
+    AppInfo {
+        version: app.package_info().version.to_string(),
+        cache_dir: cache.display().to_string(),
+        cache_mb: (size as f64 / 1e6 * 10.0).round() / 10.0,
+        efi_dir: dirs::document_dir().unwrap_or_else(|| ".".into()).join("Max EFI").display().to_string(),
+        backgrounds_dir: backgrounds_dir().display().to_string(),
+    }
+}
+
+/// Deletes downloaded OpenCore, drivers and Recovery images; they are fetched again when needed.
+#[tauri::command]
+async fn clear_cache() -> Result<(), String> {
+    let c = maxefi::cache_dir();
+    tauri::async_runtime::spawn_blocking(move || { if c.exists() { std::fs::remove_dir_all(&c) } else { Ok(()) } })
+        .await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, set_macos, update_plan, save_profile, build, list_usb, write_usb, cancel, backgrounds, platform])
+        .invoke_handler(tauri::generate_handler![scan_this_machine, load_profile, set_macos, update_plan, save_profile, build, list_usb, write_usb, cancel, backgrounds, platform, bios_list, app_info, clear_cache, save_text])
         .run(tauri::generate_context!())
         .expect("Max EFI ishga tushmadi");
 }

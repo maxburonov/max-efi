@@ -18,7 +18,9 @@ export async function mockInvoke(cmd: string, a: Record<string, unknown> = {}): 
     case "backgrounds": return { dir: "C:\\Users\\Max\\AppData\\Roaming\\MaxEFI\\Backgrounds", images: {} };
     case "scan_this_machine": await sleep(Number(q.get("scanms") ?? 500)); cur = q.get("v") ?? "default"; return { profile: data.profile, plan: plans[cur] };
     case "set_macos": cur = String(a.version); return plans[cur];
-    case "update_plan": case "save_profile": return null;
+    case "update_plan": case "save_profile": case "save_text": case "clear_cache": return null;
+    case "bios_list": return (plans[cur] as { bios: string[] }).bios;
+    case "app_info": return { version: "1.0.0", cache_dir: "C:\\Users\\Max\\AppData\\Local\\MaxEFI\\cache", cache_mb: 412.6, efi_dir: "C:\\Users\\Max\\Documents\\Max EFI", backgrounds_dir: "C:\\Users\\Max\\AppData\\Roaming\\MaxEFI\\Backgrounds" };
     case "build": {
       const stop = Number(q.get("stopat") ?? 99);
       for (let s = 1; s <= 9; s++) { emit("build-progress", { step: s, total: 9, message: "" }); if (s >= stop) await new Promise(() => {}); await sleep(250); }
