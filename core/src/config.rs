@@ -215,6 +215,8 @@ pub fn generate(sample: &Path, input: &ConfigInput, out: &Path) -> Result<()> {
         d.insert("ApplePanic".into(), Value::Boolean(input.debug));
         d.insert("DisableWatchDog".into(), Value::Boolean(true));
         d.insert("Target".into(), Value::Integer((if input.debug { 67 } else { 3 }).into()));
+        // Everything into the file on the stick while debugging (DEBUG + INFO + ERROR)
+        d.insert("DisplayLevel".into(), Value::Integer((if input.debug { 2147483650u64 } else { 2147483648u64 }).into()));
         let s = dict_mut(m, &["Security"]);
         s.insert("AllowSetDefault".into(), Value::Boolean(true));
         s.insert("BlacklistAppleUpdate".into(), Value::Boolean(true));

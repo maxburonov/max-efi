@@ -46,3 +46,9 @@ The .exe asks for administrator rights (diskpart). For `npx tauri dev` use an el
 Own images for the macOS cards: put `1015.jpg`, `11.jpg` … `26.jpg` into
 `%APPDATA%\MaxEFI\Backgrounds` (menu: language ▸ own images) and reopen the app.
 `MAXEFI_RULES` = rules folder, `MAXEFI_CACHE` = download cache.
+
+## Agar macOS yuklanmasa
+
+- **Nega yuklanmadi?** sahifasi fleşkadagi `opencore-….txt` (OpenCore jurnali) va `panic-….txt` (macOS xatosi) fayllarini topadi, qaysi bosqiçda töxtaganini körsatadi va sababni aytadi. Köp sabablar uçun bir tugma bilan tuzatiş bor (Secure Boot, xotira sozlamalari, boot-args, kextlar) — keyin EFI qayta yiğiladi.
+- Jurnal batafsil rejimda yoziladi: bu rejimda OpenCoreʼning DEBUG versiyasi olinadi.
+- Max EFIʼning öz jurnali: `%LOCALAPPDATA%\MaxEFI Logs\maxefi.log` — har bir tekşiruv, yiğiş, fleşkaga yoziş va xato. «Yordam» sahifasidan nusxalaş mumkin.

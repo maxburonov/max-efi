@@ -7,13 +7,13 @@ import "./style.css";
 import { t, lang, setLang, LANG_NAMES, type Lang } from "./i18n";
 import { ICONS, ic } from "./icons";
 import { S, SETUP, bridge, invoke, listen, isTauri, setRender, setAccent, reachable, done, go, back, forward, esc, pcName, pcSummary, pcArt, openPath, type Page, type UsbProgress } from "./core";
-import { PAGES, ACTIONS, PORTS, doScan, loadDrives, loadPorts, syncManual } from "./pages";
+import { PAGES, ACTIONS, PORTS, doScan, loadDrives, loadPorts, syncManual, loadJournal } from "./pages";
 
 const app = document.getElementById("app")!;
 
 const NAV: Record<Page, [string, string]> = {
   check: ["scan", "p_check"], choose: ["layers", "p_choose"], build: ["hammer", "p_build"], usb: ["usb", "p_usb"], install: ["down", "p_install"], after: ["circk", "p_after"],
-  guide: ["book", "p_guide"], report: ["doc", "p_report"], help: ["help", "p_help"], settings: ["gear", "p_settings"], ports: ["usbp", "p_ports"],
+  guide: ["book", "p_guide"], report: ["doc", "p_report"], help: ["help", "p_help"], settings: ["gear", "p_settings"], ports: ["usbp", "p_ports"], boot: ["warn", "p_boot"],
 };
 
 function navBtn(p: Page, quiet = false) {
@@ -29,7 +29,7 @@ function sidebar() {
     <div class="brand ${S.os === "macos" ? "mac" : ""}" data-tauri-drag-region>${S.os === "macos" ? "" : `<span class="logo">M</span>`}Max EFI</div>
     ${pc}
     <h2>${t("sb_setup")}</h2>${SETUP.map(p => navBtn(p)).join("")}
-    <div class="gap"></div><h2>${t("sb_ref")}</h2>${navBtn("guide")}${navBtn("report")}${navBtn("help")}
+    <div class="gap"></div><h2>${t("sb_ref")}</h2>${navBtn("boot")}${navBtn("guide")}${navBtn("report")}${navBtn("help")}
     <div class="end"><div class="note">${t(S.page === "usb" ? "sb_note_usb" : "sb_note")}</div>${navBtn("settings", true)}</div>
   </nav>`;
 }
@@ -70,6 +70,7 @@ ACTIONS.go = el => {
   if (S.page === "choose") syncManual();
   go(p);
   if (p === "usb" && !S.drivesLoaded) loadDrives();
+  if (p === "help") loadJournal();
   if (p === "ports") { loadPorts(); clearInterval(PORTS.timer); PORTS.timer = window.setInterval(() => { if (S.page === "ports") loadPorts(); else clearInterval(PORTS.timer); }, 2000); }
   if (p === "settings") invoke("app_info").then(i => { S.info = i as never; render(); }).catch(() => {});
 };
@@ -108,6 +109,10 @@ app.addEventListener("keydown", ev => {
   document.body.insertAdjacentHTML("afterbegin", ICONS);
   document.documentElement.lang = lang();
   await bridge();
+  // Window-side failures go into the same journal as the backend's
+  const note = (text: string) => { void invoke("log_note", { what: "ui", text }).catch(() => {}); };
+  window.addEventListener("error", e => note(`${e.message} @ ${e.filename}:${e.lineno}`));
+  window.addEventListener("unhandledrejection", e => note(`unhandled: ${String(e.reason)}`));
   try { S.os = await invoke<string>("platform"); } catch { /* ignore */ }
   if (isTauri && (screen.availWidth < 1460 || screen.availHeight < 920)) { try { const { getCurrentWindow } = await import("@tauri-apps/api/window"); await getCurrentWindow().maximize(); } catch { /* ignore */ } }
   try { S.bg = await invoke("backgrounds"); } catch { /* ignore */ }

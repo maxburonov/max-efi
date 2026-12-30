@@ -53,8 +53,11 @@ pub fn build_efi(hw: &HardwareProfile, plan: &Plan, rules: &Rules, opts: &BuildO
 
     // 1. OpenCore
     say!("OpenCore yuklanmoqda…");
-    let (oc_zip, oc_tag) = f.fetch_release(rules.kexts["opencore"]["repo"].as_str().unwrap(), rules.kexts["opencore"]["asset"].as_str().unwrap())?;
-    let oc_dir = fetch::unzip(&oc_zip, &cache.join("x").join(format!("OpenCore-{}", oc_tag)))?;
+    // DEBUG OpenCore for the first starts: it writes every step into opencore-….txt, which Max EFI reads back
+    let oc_asset = rules.kexts["opencore"]["asset"].as_str().unwrap().to_string();
+    let oc_asset = if opts.debug { oc_asset.replace("RELEASE", "DEBUG") } else { oc_asset };
+    let (oc_zip, oc_tag) = f.fetch_release(rules.kexts["opencore"]["repo"].as_str().unwrap(), &oc_asset)?;
+    let oc_dir = fetch::unzip(&oc_zip, &cache.join("x").join(format!("OpenCore-{}-{}", oc_tag, if opts.debug { "DEBUG" } else { "RELEASE" })))?;
     let x64 = oc_dir.join("X64").join("EFI");
     fs::copy(x64.join("BOOT/BOOTx64.efi"), efi.join("BOOT/BOOTx64.efi"))?;
     fs::copy(x64.join("OC/OpenCore.efi"), oc.join("OpenCore.efi"))?;

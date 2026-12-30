@@ -49,6 +49,26 @@ export async function mockInvoke(cmd: string, a: Record<string, unknown> = {}): 
       return { map: { controllers: [{ acpi_name: "XHC", vendor: "8086", device: "8CB1", name: "Intel(R) USB 3.0 eXtensible Host Controller", ports: map, left_out: [{ name: "", port: 9, connector: 0, note: "" }, { name: "", port: 10, connector: 0, note: "" }] }] }, hosts: [{ vendor: "8086", device: "8CB1", name: "xHCI", kind: "xhci", acpi: "\\_SB_.PCI0.XHC_", ports }] };
     }
     case "cancel": cancelled = true; return null;
+    case "log_note": case "open_log_folder": return null;
+    case "app_log": return { path: "C:\\Users\\Max\\AppData\\Local\\MaxEFI Logs\\maxefi.log", text: [
+      "2026-12-30 18:02:11Z [scan] Tekşiruv boşlandi",
+      "2026-12-30 18:02:14Z [scan] ASUSTeK COMPUTER INC. ROG STRIX Z390-F GAMING · Intel(R) Core(TM) i7-9700K · 32 GB · GPU: AMD Radeon RX 580 · tavsiya: macOS 14 (iMac19,1) · USB portlar: 26 · ACPI: 212",
+      "2026-12-30 18:03:40Z [build] EFI yiğiş: macOS 14 · iMac19,1 · DEBUG (jurnal yoqilgan) · kextlar: Lilu, VirtualSMC, WhateverGreen, AppleALC, IntelMausi, NVMeFix, USBMap",
+      "2026-12-30 18:04:02Z [build] Tayyor: OpenCore 1.0.8 · ocvalidate OK",
+      "2026-12-30 18:05:10Z [usb] Fleşkaga yoziş: disk 2 (31457280000 bayt) · EFI + Recovery · macOS 14",
+      "2026-12-30 18:09:55Z [usb] XATO: [rec_net] Apple serveri javob bermadi",
+    ].join("\n") };
+    case "find_boot_logs": await sleep(400); return q.get("nolog") ? [] : [
+      { path: "E:\\opencore-2026-12-30-181522.txt", kind: "start", time: "2026-12-30 18:15:22" },
+      { path: "E:\\opencore-2026-12-30-180940.txt", kind: "start", time: "2026-12-30 18:09:40" },
+    ];
+    case "read_boot_log": return {
+      file: String(a.path), kind: "start", time: "2026-12-30 18:15:22", stage: "apple_starter", opencore: "1.0.8", chosen: "Install macOS Sonoma", debug: true,
+      causes: [{ id: "no_memory", sure: "likely", fix: "memory", lines: [{ n: 412, ms: 6843, text: "AAPL: #[EB|ERR] Failed to allocate runtime area - Buffer Too Small" }] },
+               { id: "kernel_patch", sure: "possible", fix: null, lines: [{ n: 388, ms: 6210, text: "OCAK: [FAIL] Failed to apply patch com.apple.iokit.IOPCIFamily - Not Found" }] }],
+      last: [{ n: 410, ms: 6801, text: "AAPL: #[EB.LD.LKC|-?] Loading kernel cache" }, { n: 411, ms: 6830, text: "AAPL: #[EB.BST.FBS|-] Failed to boot" }, { n: 412, ms: 6843, text: "AAPL: #[EB|ERR] Failed to allocate runtime area - Buffer Too Small" }],
+    };
+    case "apply_boot_fix": return plans[cur];
   }
   throw `mock: ${cmd}`;
 }

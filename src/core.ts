@@ -46,7 +46,7 @@ export async function bridge() {
 }
 
 // ---------------------------------------------------------------- state
-export type Page = "check" | "choose" | "build" | "usb" | "install" | "after" | "guide" | "report" | "help" | "settings" | "ports";
+export type Page = "check" | "choose" | "build" | "usb" | "install" | "after" | "guide" | "report" | "help" | "settings" | "ports" | "boot";
 export const SETUP: Page[] = ["check", "choose", "build", "usb", "install", "after"];
 
 export const S = {

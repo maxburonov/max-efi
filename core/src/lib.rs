@@ -13,6 +13,8 @@ pub mod usb;
 pub mod bios;
 pub mod usbports;
 pub mod aml;
+pub mod startlog;
+pub mod applog;
 pub mod rules;
 pub mod plan;
 pub mod fetch;

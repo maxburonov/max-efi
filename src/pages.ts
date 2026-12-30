@@ -335,7 +335,7 @@ export function viewInstall(): View {
       <div class="stp"><div><b>${t("i5_t")}</b><p>${only ? t("i5_p_efi") : t("i5_p")}</p></div></div>
       <div class="stp"><div><b>${t("i6_t")}</b><p>${t("i6_p")}</p></div></div>
     </div>
-    <div class="info" style="margin-top:14px">${ic("help")}<div><b>${t("stuck_t")}</b><p>${t("stuck_p")}</p></div></div>`;
+    <button class="info row-like" style="margin-top:14px" data-act="go" data-p="boot">${ic("help")}<div><b>${t("stuck_t")}</b><p>${t("stuck_p2")}</p></div></button>`;
   const foot = `<span class="msg">${t("inst_foot")}</span><button class="btn" data-act="go" data-p="usb">${t("back")}</button><button class="btn p" data-act="go" data-p="after">${t("continue")}</button>`;
   return { title: t("p_install"), sub: t("inst_sub"), body, foot };
 }
@@ -429,6 +429,9 @@ export function viewHelp(): View {
   const faq = ["f1", "f2", "f3", "f4"].map(k => `<div class="stp"><div><b>${t(k + "_q")}</b><p>${t(k + "_a")}</p></div></div>`).join("");
   const body = `<h1>${t("help_t")}</h1><div class="sub">${t("help_s")}</div>
     <div class="group" style="margin-top:20px">${links.map(([i, k, u]) => `<button class="row" data-act="url" data-u="${u}"><span class="ico">${ic(i)}</span><div class="t"><b class="n">${t(k)}</b><small>${t(k + "_s")}</small></div><div class="r">${ic("link")}</div></button>`).join("")}</div>
+    <div class="ttl" style="margin-top:24px">${t("log_t")}</div>
+    <div class="info">${ic("doc")}<div><p>${t("log_s")}</p><div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-act="logcopy">${ic("copy")}${t("log_copy")}</button><button class="btn sm" data-act="logopen">${ic("folder")}${t("log_open")}</button></div></div></div>
+    ${BOOT.journal ? `<div class="mono" style="margin-top:10px;max-height:260px">${esc(BOOT.journal.text.split("\n").slice(-60).join("\n") || t("log_empty"))}</div>` : ""}
     <div class="ttl" style="margin-top:24px">${t("faq_t")}</div><div class="steps">${faq}</div>`;
   return { title: t("p_help"), sub: "", body, foot: `<span class="msg"></span><button class="btn" data-act="hist_back">${t("back")}</button>` };
 }
@@ -493,8 +496,102 @@ export async function loadPorts() {
   if (S.page === "ports") render();
 }
 
+// ================================================================ Why didn't it start? (OpenCore start log)
+interface LogFile { path: string; kind: "start" | "crash"; time: string }
+interface LogLine { n: number; ms: number | null; text: string }
+interface Cause { id: string; sure: "certain" | "likely" | "possible"; fix: string | null; lines: LogLine[] }
+interface Diagnosis { file: string; kind: string; time: string; stage: string | null; opencore: string | null; chosen: string | null; debug: boolean; causes: Cause[]; last: LogLine[] }
+export const BOOT = { files: [] as LogFile[], diag: null as Diagnosis | null, busy: false, searched: false, fixed: "", sym: 0, journal: null as { path: string; text: string } | null };
+const STAGES = ["open_core", "settings", "menu", "chosen", "apple_starter", "kernel", "handed_over"];
+const SYM_FIX: Record<number, string> = { 3: "memory", 4: "memory", 7: "rewrite_stick", 2: "secure_boot_off" };
+
+function fixLabel(f: string) {
+  if (f.startsWith("arg:")) return t("fx_arg", { a: f.slice(4) });
+  if (f.startsWith("kext:")) return t("fx_kext", { k: f.slice(5) });
+  return t("fx_" + f);
+}
+const lineText = (l: LogLine) => (l.ms != null ? `${(l.ms / 1000).toFixed(3).padStart(8)}  ` : "") + l.text;
+function fixButton(f: string | null) {
+  if (!f) return "";
+  if (f === "rebuild") return `<button class="btn" data-act="go" data-p="build">${t("fx_rebuild")}</button>`;
+  if (f === "rewrite_stick") return `<button class="btn" data-act="go" data-p="usb">${t("fx_rewrite_stick")}</button>`;
+  return `<button class="btn p" data-act="bootfix" data-f="${esc(f)}">${esc(fixLabel(f))}</button>`;
+}
+
+export function viewBoot(): View {
+  const d = BOOT.diag;
+  let main = "";
+  if (BOOT.busy) main = `<div class="empty" style="margin-top:18px"><div class="bigspin" style="margin:0 auto 10px"></div>${t("bl_searching")}</div>`;
+  else if (BOOT.searched && !BOOT.files.length) main = `<div class="info warn" style="margin-top:18px">${ic("warn")}<div><b>${t("bl_none_t")}</b><p>${t("bl_none_p")}</p></div></div>`;
+  if (BOOT.files.length) {
+    main += `<div class="ttl" style="margin-top:20px">${t("bl_files")}</div><div class="group">${BOOT.files.slice(0, 8).map(f => `<button class="row" data-act="bootread" data-path="${esc(f.path)}"><span class="ico">${ic(f.kind === "crash" ? "warn" : "doc")}</span><div class="t"><b class="n">${t(f.kind === "crash" ? "k_crash" : "k_start")} · ${esc(f.time)}</b><small>${esc(f.path)}</small></div><div class="r">${d?.file === f.path ? dot("ok") : ic("fwd")}</div></button>`).join("")}</div>`;
+  }
+  if (d) {
+    if (d.stage) {
+      const at = STAGES.indexOf(d.stage);
+      const bar = STAGES.map((s, i) => `<div class="${i < at ? "on" : i === at ? (s === "handed_over" ? "on" : "stop") : ""}"><i></i><small>${t("st_" + s)}</small></div>`).join("");
+      const meta = [d.opencore ? t("bl_oc", { v: d.opencore }) : "", d.chosen ? t("bl_chosen", { name: d.chosen }) : ""].filter(Boolean).map(esc).join(" · ");
+      main += `<div class="ttl" style="margin-top:20px">${t("bl_stage")}${meta ? ` <span class="soft" style="font-weight:400">· ${meta}</span>` : ""}</div>
+        ${at < 0 ? `<p class="soft">${t("st_unknown")}</p>` : `<div class="stages">${bar}</div>`}`;
+      if (!d.debug) main += `<div class="info" style="margin-top:12px">${ic("help")}<div><p>${t("bl_short")}</p></div></div>`;
+    }
+    main += `<div class="ttl" style="margin-top:20px">${t("bl_causes")}</div>`;
+    main += d.causes.length ? d.causes.map(c => `<div class="cause"><div class="h"><b>${t("cause_" + c.id + "_t")}</b><span class="${c.sure}">${t("sure_" + c.sure)}</span></div>
+        <p>${t("cause_" + c.id + "_p")}</p><pre>${esc(c.lines.map(lineText).join("\n"))}</pre><div class="act">${fixButton(c.fix)}</div></div>`).join("")
+      : `<div class="cause"><div class="h"><b>${t("bl_no_cause_t")}</b></div><p>${t("bl_no_cause_p")}</p></div>`;
+    if (d.last.length) main += `<details style="margin-top:12px"><summary class="soft" style="cursor:pointer">${t("bl_last")}</summary><div class="mono" style="margin-top:8px">${esc(d.last.map(lineText).join("\n"))}</div></details>`;
+  }
+  if (BOOT.fixed) main += `<div class="info" style="margin-top:14px">${ic("check")}<div><b>${esc(BOOT.fixed)}</b><p>${t("bl_fixed")}</p></div><button class="btn p" style="align-self:center" data-act="go" data-p="build">${t("bl_rebuild_now")}</button></div>`;
+  const sym = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `<button data-act="bootsym" data-i="${i}" aria-pressed="${BOOT.sym === i}">${t(`sym${i}_t`)}</button>`).join("");
+  const symHelp = BOOT.sym ? `<div class="cause"><div class="h"><b>${t(`sym${BOOT.sym}_t`)}</b></div><p>${t(`sym${BOOT.sym}_p`)}</p>${SYM_FIX[BOOT.sym] ? `<div class="act">${fixButton(SYM_FIX[BOOT.sym])}</div>` : ""}</div>` : "";
+  const body = `<h1>${t("bl_t")}</h1><div class="sub">${t("bl_s")}</div>
+    <div style="display:flex;gap:8px;margin-top:18px"><button class="btn p" data-act="bootfind" ${BOOT.busy ? "disabled" : ""}>${ic("usb")}${t("bl_find")}</button><button class="btn" data-act="bootpick" ${BOOT.busy ? "disabled" : ""}>${ic("folder")}${t("bl_pick")}</button></div>
+    ${main}
+    <div class="ttl" style="margin-top:26px">${t("sym_t")} <span class="soft" style="font-weight:400">· ${t("sym_s")}</span></div>
+    <div class="sym">${sym}</div>${symHelp}`;
+  return { title: t("p_boot"), sub: t("boot_sub"), body, foot: `<span class="msg"></span><button class="btn" data-act="hist_back">${t("back")}</button>` };
+}
+async function findLogs(folder: string | null) {
+  BOOT.busy = true; BOOT.diag = null; render();
+  try { BOOT.files = await invoke<LogFile[]>("find_boot_logs", { folder }); } catch (e) { toast(errText(e)); BOOT.files = []; }
+  BOOT.busy = false; BOOT.searched = true;
+  if (BOOT.files.length) await readLog(BOOT.files[0].path); else render();
+}
+async function readLog(path: string) {
+  try { BOOT.diag = await invoke<Diagnosis>("read_boot_log", { path }); BOOT.fixed = ""; } catch (e) { toast(errText(e)); }
+  render();
+}
+ACTIONS.bootfind = () => findLogs(null);
+ACTIONS.bootpick = async () => {
+  if (!isTauri) return findLogs("demo");
+  const dlg = await import("@tauri-apps/plugin-dialog");
+  const f = await dlg.open({ directory: true });
+  if (typeof f === "string") findLogs(f);
+};
+ACTIONS.bootread = el => readLog(el.dataset.path!);
+ACTIONS.bootsym = el => { const i = Number(el.dataset.i); BOOT.sym = BOOT.sym === i ? 0 : i; render(); };
+ACTIONS.bootfix = async el => {
+  if (!S.plan) return toast(t("bl_need_plan"));
+  const f = el.dataset.f!;
+  try {
+    S.plan = await invoke<Plan>("apply_boot_fix", { fix: f });
+    S.built = null; BOOT.fixed = fixLabel(f);
+    if (f === "secure_boot_off" || f.startsWith("arg:") || f === "memory") S.verbose = true;
+    void invoke("log_note", { what: "fix", text: `UI: ${f}` }).catch(() => {});
+  } catch (e) { toast(errText(e)); }
+  render();
+};
+
+// ================================================================ Max EFI's own journal (on the help page)
+export async function loadJournal() {
+  try { BOOT.journal = await invoke<{ path: string; text: string }>("app_log"); } catch { BOOT.journal = { path: "", text: "" }; }
+  if (S.page === "help") render();
+}
+ACTIONS.logcopy = async () => { await loadJournal(); copyText(BOOT.journal?.text || ""); };
+ACTIONS.logopen = () => invoke("open_log_folder").catch(e => toast(errText(e)));
+
 export const PAGES: Record<Page, () => View> = {
-  ports: viewPorts,
+  ports: viewPorts, boot: viewBoot,
   check: viewCheck, choose: viewChoose, build: viewBuild, usb: viewUsb, install: viewInstall, after: viewAfter,
   guide: viewGuide, report: viewReport, help: viewHelp, settings: viewSettings,
 };
